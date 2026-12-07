@@ -104,24 +104,101 @@ namespace Singularity.Apps.Store {
             yield proxy.call ("Remove", new Variant ("(s)", app_id), DBusCallFlags.NONE, -1, null);
         }
 
-        public static bool has_update (Json.Object app) {
-            if (!app.has_member ("installed") || !app.has_member ("releases")) return false;
+        private static string? _system_build = null;
+
+        public static string system_build () {
+            if (_system_build == null) {
+                string? build = Environment.get_os_info ("BUILD_ID");
+                _system_build = build != null && valid_build (build) ? build : "";
+            }
+            return _system_build;
+        }
+
+        public static bool valid_build (string build) {
+            if (build.length != 6 || build[2] != 'A') return false;
+            for (int i = 0; i < 6; i++) {
+                if (i != 2 && !build[i].isdigit ()) return false;
+            }
+            return true;
+        }
+
+        public static bool runs_here (Json.Object release) {
+            string need = release.get_string_member_with_default ("min_os", "");
+            string have = system_build ();
+            if (need == "" || have == "") return true;
+            return strcmp (have, need) >= 0;
+        }
+
+        private static int64 installed_sequence (Json.Object app, out string arch) {
+            arch = "";
+            if (!app.has_member ("installed") || !app.has_member ("releases")) return 0;
             var installed = app.get_object_member ("installed");
-            if (installed == null) return false;
-            int64 current = installed.get_int_member_with_default ("sequence", 0);
+            if (installed == null) return 0;
             string slot = installed.get_string_member_with_default ("slot", "");
             var releases = app.get_array_member ("releases");
-            string arch = "";
             for (uint i = 0; i < releases.get_length (); i++) {
                 var r = releases.get_object_element (i);
                 if (r.get_string_member_with_default ("slot", "") == slot) arch = r.get_string_member_with_default ("arch", "");
             }
+            return installed.get_int_member_with_default ("sequence", 0);
+        }
+
+        public static bool has_update (Json.Object app) {
+            if (!app.has_member ("installed") || !app.has_member ("releases")) return false;
+            string arch;
+            int64 current = installed_sequence (app, out arch);
+            var releases = app.get_array_member ("releases");
             for (uint i = 0; i < releases.get_length (); i++) {
                 var r = releases.get_object_element (i);
                 if (arch != "" && r.get_string_member_with_default ("arch", "") != arch) continue;
+                if (!runs_here (r)) continue;
                 if (r.get_int_member_with_default ("sequence", 0) > current) return true;
             }
             return false;
+        }
+
+        public static string needs_system (Json.Object app, out string version) {
+            version = "";
+            if (!app.has_member ("releases")) return "";
+            string arch;
+            int64 current = installed_sequence (app, out arch);
+            if (arch == "") arch = native_arch ();
+            var releases = app.get_array_member ("releases");
+            Json.Object? newest = null;
+            for (uint i = 0; i < releases.get_length (); i++) {
+                var r = releases.get_object_element (i);
+                if (r.get_string_member_with_default ("arch", "") != arch) continue;
+                if (newest == null || r.get_int_member_with_default ("sequence", 0) > newest.get_int_member_with_default ("sequence", 0)) newest = r;
+            }
+            if (newest == null || newest.get_int_member_with_default ("sequence", 0) <= current || runs_here (newest)) return "";
+            version = newest.get_string_member_with_default ("version", "");
+            return newest.get_string_member_with_default ("min_os", "");
+        }
+
+        public static bool installable (Json.Object app) {
+            if (!app.has_member ("releases")) return false;
+            string arch = native_arch ();
+            var releases = app.get_array_member ("releases");
+            for (uint i = 0; i < releases.get_length (); i++) {
+                var r = releases.get_object_element (i);
+                if (r.get_string_member_with_default ("arch", "") == arch && runs_here (r)) return true;
+            }
+            return false;
+        }
+
+        public static string native_arch () {
+            string machine = Posix.utsname ().machine;
+            if (machine == "aarch64" || machine == "arm64") return "arm64";
+            return "amd64";
+        }
+
+        public static void open_system_updates () {
+            try {
+                Singularity.Shell.ShellService shell = Bus.get_proxy_sync (BusType.SESSION, "dev.sinty.desktop", "/dev/sinty/Shell");
+                shell.open_settings ("updates");
+            } catch (Error e) {
+                warning ("Failed to open system updates: %s", e.message);
+            }
         }
 
         public static string[] update_ids (Json.Array? available) {

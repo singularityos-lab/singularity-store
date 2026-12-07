@@ -1540,8 +1540,85 @@ namespace Singularity.Apps.Store {
             return ids;
         }
 
+        private string[] sxi_held_ids () {
+            string[] ids = {};
+            foreach (var entry in sxi_apps.entries) {
+                if (!entry.value.has_member ("installed")) continue;
+                string version;
+                if (SxiClient.needs_system (entry.value, out version) != "") ids += entry.key;
+            }
+            return ids;
+        }
+
+        private Widget held_update_group (string[] held) {
+            var group = new Box (Orientation.VERTICAL, 8);
+            group.margin_top = 24;
+            var title = new Label (_("Waiting for a System Update"));
+            title.xalign = 0;
+            title.add_css_class ("heading");
+            group.append (title);
+            var note = new Label (_("These updates need a newer version of Sinty OS. Update the system, then they install like any other update."));
+            note.xalign = 0;
+            note.wrap = true;
+            note.add_css_class ("dim-label");
+            group.append (note);
+            var list = new ListBox ();
+            list.add_css_class ("boxed-list");
+            list.selection_mode = SelectionMode.NONE;
+            foreach (var app_id in held) {
+                var app = sxi_apps[app_id];
+                var info = sxi_info (app);
+                string version;
+                string build = SxiClient.needs_system (app, out version);
+                var row  = new ListBoxRow ();
+                var hbox = new Box (Orientation.HORIZONTAL, 12);
+                hbox.margin_start  = 12;
+                hbox.margin_end    = 12;
+                hbox.margin_top    = 8;
+                hbox.margin_bottom = 8;
+                var icon = new Image.from_icon_name ("application-x-executable");
+                icon.pixel_size = 48;
+                icon.add_css_class ("store-app-icon");
+                if (info.icon_url != null) load_icon_async (icon, info.icon_url);
+                hbox.append (icon);
+                var text = new Box (Orientation.VERTICAL, 2);
+                text.hexpand = true;
+                text.valign = Align.CENTER;
+                var name_lbl = new Label (info.name);
+                name_lbl.xalign = 0;
+                name_lbl.add_css_class ("store-app-name");
+                name_lbl.ellipsize = EllipsizeMode.END;
+                text.append (name_lbl);
+                var why = new Label (held_reason (version, build));
+                why.xalign = 0;
+                why.wrap = true;
+                why.add_css_class ("dim-label");
+                text.append (why);
+                hbox.append (text);
+                hbox.append (system_update_button ());
+                row.set_child (hbox);
+                list.append (row);
+            }
+            group.append (list);
+            return group;
+        }
+
+        private static string held_reason (string version, string build) {
+            if (version != "") return _("Version %s needs Sinty OS %s or later").printf (version, build);
+            return _("The new version needs Sinty OS %s or later").printf (build);
+        }
+
+        private static Button system_update_button () {
+            var button = new Button.with_label (_("Update Sinty OS"));
+            button.add_css_class ("flat");
+            button.valign = Align.CENTER;
+            button.clicked.connect (() => SxiClient.open_system_updates ());
+            return button;
+        }
+
         private bool on_updates_checked () {
             var sxi_updates = sxi_update_ids ();
+            var held = sxi_held_ids ();
             int total = pending_update_ids.length + sxi_updates.length;
             UpdateBadge.publish (get_dbus_connection (), total);
             if (update_checker_autostart ().query_exists ()) wake_update_checker ();
@@ -1549,12 +1626,18 @@ namespace Singularity.Apps.Store {
             clear_box (updates_box);
             update_all_action.set_enabled (total > 0);
 
-            if (total == 0) {
+            if (total == 0 && held.length == 0) {
                 updates_scroll.visible = false;
                 updates_done.visible = true;
                 return false;
             }
             updates_done.visible = false;
+
+            if (total == 0) {
+                updates_box.append (held_update_group (held));
+                updates_scroll.visible = true;
+                return false;
+            }
 
             var update_all_btn = new Button.with_label (_("Update All"));
             update_all_btn.add_css_class ("suggested-action");
@@ -1639,6 +1722,7 @@ namespace Singularity.Apps.Store {
             }
 
             updates_box.append (list);
+            if (held.length > 0) updates_box.append (held_update_group (held));
             updates_scroll.visible = true;
             return false;
         }
@@ -1909,6 +1993,16 @@ namespace Singularity.Apps.Store {
 
             var action_box = new Box (Orientation.HORIZONTAL, 8);
             action_box.margin_top = 8;
+            Json.Object? sxi_app = info.source == "sxi" && sxi_apps.has_key (info.app_id) ? sxi_apps[info.app_id] : null;
+            string held_version = "";
+            string held_build = sxi_app != null ? SxiClient.needs_system (sxi_app, out held_version) : "";
+            if (held_build != "") {
+                var held_lbl = new Label (held_reason (held_version, held_build));
+                held_lbl.xalign = 0;
+                held_lbl.wrap = true;
+                held_lbl.add_css_class ("dim-label");
+                meta.append (held_lbl);
+            }
 
             if (info.is_installed) {
                 if (info.source == "sxi" && sxi_apps.has_key (info.app_id) && SxiClient.has_update (sxi_apps[info.app_id])) {
@@ -1930,12 +2024,20 @@ namespace Singularity.Apps.Store {
                 remove_btn.clicked.connect (on_detail_remove_clicked);
                 action_box.append (remove_btn);
             } else {
-                var install_btn = new Button.with_label (_("Get"));
-                install_btn.add_css_class ("suggested-action");
-                install_btn.set_data<string> ("app-id", info.app_id);
-                install_btn.clicked.connect (on_detail_install_clicked);
-                action_box.append (install_btn);
+                if (sxi_app != null && !SxiClient.installable (sxi_app)) {
+                    var system_btn = system_update_button ();
+                    system_btn.remove_css_class ("flat");
+                    system_btn.add_css_class ("suggested-action");
+                    action_box.append (system_btn);
+                } else {
+                    var install_btn = new Button.with_label (_("Get"));
+                    install_btn.add_css_class ("suggested-action");
+                    install_btn.set_data<string> ("app-id", info.app_id);
+                    install_btn.clicked.connect (on_detail_install_clicked);
+                    action_box.append (install_btn);
+                }
             }
+            if (info.is_installed && held_build != "") action_box.append (system_update_button ());
             meta.append (action_box);
             var first_action = action_box.get_first_child ();
             if (first_action != null && main_window.form_factor == Singularity.FormFactorKind.TV) {
@@ -2538,6 +2640,16 @@ namespace Singularity.Apps.Store {
                 install_btn.add_css_class ("installed");
             }
             install_btn.valign = Align.CENTER;
+            Json.Object? sxi_app = info.source == "sxi" && sxi_apps.has_key (captured_id) ? sxi_apps[captured_id] : null;
+            if (!captured_installed && sxi_app != null && !SxiClient.installable (sxi_app)) {
+                string version;
+                install_btn.label = _("Update Sinty OS");
+                install_btn.tooltip_text = held_reason ("", SxiClient.needs_system (sxi_app, out version));
+                install_btn.clicked.connect (() => SxiClient.open_system_updates ());
+                card.append (install_btn);
+                if (info.icon_url != null) load_icon_async (icon, info.icon_url);
+                return card;
+            }
             install_btn.clicked.connect (() => {
                 if (captured_installed || install_btn.get_data<bool> ("store-installed")) {
                     launch_app (captured_id);
