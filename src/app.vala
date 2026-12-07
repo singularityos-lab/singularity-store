@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 using Pango;
 using Singularity;
@@ -14,9 +14,9 @@ namespace Singularity.Apps.Store {
         private Box web_box;
         private Json.Array? discover_hits = null;
         private Stack main_stack;
-        private Gtk.Revealer? sidebar_revealer = null;
-        private Gtk.Button? sidebar_active_btn = null;
-        private Gtk.SearchEntry gtk_search_entry;
+        private Sit.Revealer? sidebar_revealer = null;
+        private Sit.Button? sidebar_active_btn = null;
+        private Sit.SearchEntry gtk_search_entry;
         private Button back_button;
 
         // HTTP
@@ -66,7 +66,7 @@ namespace Singularity.Apps.Store {
         private StatusPage search_status;
         private Button search_status_button;
         private string current_category = "";
-        private Gee.HashMap<string, Gtk.Button> category_buttons = new Gee.HashMap<string, Gtk.Button> ();
+        private Gee.HashMap<string, Sit.Button> category_buttons = new Gee.HashMap<string, Sit.Button> ();
         private bool search_status_clears = false;
         private ScrolledWindow search_scroll;
         private Box search_result_box;
@@ -300,7 +300,7 @@ namespace Singularity.Apps.Store {
             set_accels_for_action ("win.close", { "<Control>w" });
         }
 
-        private void add_nav_action (string name, Gtk.Button btn) {
+        private void add_nav_action (string name, Sit.Button btn) {
             var action = new SimpleAction (name, null);
             action.activate.connect (() => btn.clicked ());
             add_action (action);
@@ -338,13 +338,13 @@ namespace Singularity.Apps.Store {
         public async void restore_model (GLib.Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window w) {
+        public string window_kind (Sit.Window w) {
             if (w is StoreWindow) return "store";
             if (w is WelcomeDialog) return "welcome";
             return "";
         }
 
-        public GLib.Variant save_window (Gtk.Window w) {
+        public GLib.Variant save_window (Sit.Window w) {
             var d = new VariantDict ();
             if (w is WelcomeDialog) {
                 d.insert_value ("page", new GLib.Variant.int32 (((WelcomeDialog) w).page));
@@ -358,7 +358,7 @@ namespace Singularity.Apps.Store {
             return d.end ();
         }
 
-        public async Gtk.Window? rebuild_window (string kind, GLib.Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, GLib.Variant data) throws Error {
             if (kind == "welcome") {
                 if (main_window == null) return null;
                 if (welcome != null) welcome.destroy ();
@@ -720,7 +720,7 @@ namespace Singularity.Apps.Store {
             return new Singularity.Widgets.SidebarRow (icon_name, label);
         }
 
-        private void set_sidebar_active (Gtk.Button btn) {
+        private void set_sidebar_active (Sit.Button btn) {
             if (sidebar_active_btn is Singularity.Widgets.SidebarRow) {
                 ((Singularity.Widgets.SidebarRow) sidebar_active_btn).set_active (false);
             }
@@ -2449,7 +2449,7 @@ namespace Singularity.Apps.Store {
             }
         }
 
-        private void load_icon_async (Gtk.Image image, string icon_url) {
+        private void load_icon_async (Sit.Image image, string icon_url) {
             image.set_data<string> ("icon-url", icon_url);
             if (icon_url.has_prefix ("/")) {
                 File.new_for_path (icon_url).load_bytes_async.begin (null, (obj, res) => {
@@ -3382,16 +3382,16 @@ namespace Singularity.Apps.Store {
         }
 
         private void setup_styles () {
-            var provider = new Gtk.CssProvider ();
+            var provider = new Sit.CssProvider ();
             provider.load_from_data (STORE_CSS.data);
-            Gtk.StyleContext.add_provider_for_display (
+            Sit.StyleContext.add_provider_for_display (
                 Gdk.Display.get_default (), provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-            var button_provider = new Gtk.CssProvider ();
+                Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
+            var button_provider = new Sit.CssProvider ();
             button_provider.load_from_string (INSTALL_BUTTON_CSS);
-            Gtk.StyleContext.add_provider_for_display (
+            Sit.StyleContext.add_provider_for_display (
                 Gdk.Display.get_default (), button_provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_USER + 1);
+                Sit.STYLE_PROVIDER_PRIORITY_USER + 1);
         }
 
         private const string INSTALL_BUTTON_CSS = """

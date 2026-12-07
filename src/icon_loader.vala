@@ -1,6 +1,6 @@
 namespace Singularity.Apps.Store {
 
-    [CCode (cname = "gtk_svg_new_from_bytes", cheader_filename = "gtk/gtk.h")]
+    [CCode (cname = "sit_svg_new_from_bytes", cheader_filename = "sit/sit.h")]
     private extern Gdk.Paintable gtk_svg_new_from_bytes (GLib.Bytes bytes);
 
     internal Gdk.Paintable icon_paintable_from_bytes (GLib.Bytes bytes, int size) throws Error {

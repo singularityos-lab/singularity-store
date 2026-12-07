@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 using Pango;
 using Singularity;
@@ -13,7 +13,7 @@ namespace Singularity.Apps.Store {
 
         public Singularity.Widgets.AppSidebar sidebar;
 
-        public StoreWindow(Gtk.Application app) {
+        public StoreWindow(Sit.Application app) {
             Object(application: app);
             set_title(_("Store"));
             set_default_size(1100, 720);

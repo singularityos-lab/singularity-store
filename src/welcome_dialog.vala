@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Store {
@@ -30,7 +30,7 @@ namespace Singularity.Apps.Store {
             add_css_class ("store-welcome-scene");
             var theme = IconTheme.get_for_display (Gdk.Display.get_default ());
             center = theme.lookup_icon (center_icon, null, 256, 1, TextDirection.NONE, 0);
-            var gtk = Gtk.Settings.get_default ();
+            var gtk = Sit.Settings.get_default ();
             if (gtk != null) {
                 ulong handler = gtk.notify["gtk-enable-animations"].connect (() => animate ());
                 destroy.connect (() => gtk.disconnect (handler));
@@ -40,7 +40,7 @@ namespace Singularity.Apps.Store {
         }
 
         private void animate () {
-            var gtk = Gtk.Settings.get_default ();
+            var gtk = Sit.Settings.get_default ();
             bool wanted = get_mapped () && (gtk == null || gtk.gtk_enable_animations);
             if (wanted && tick == 0) {
                 tick = add_tick_callback ((w, clock) => {
@@ -164,7 +164,7 @@ namespace Singularity.Apps.Store {
             set { go (value); }
         }
 
-        public WelcomeDialog (Gtk.Application app, Gtk.Window parent, bool with_collection) {
+        public WelcomeDialog (Sit.Application app, Sit.Window parent, bool with_collection) {
             base (app, true);
             transient_for = parent;
             set_default_size (720, 640);

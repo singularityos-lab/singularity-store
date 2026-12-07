@@ -78,7 +78,7 @@ namespace Singularity.Apps.Store {
             yield proxy.call ("Refresh", null, DBusCallFlags.NONE, 180000, null);
         }
 
-        public void follow (string app_id, Gtk.Widget bar) {
+        public void follow (string app_id, Sit.Widget bar) {
             unfollow (app_id);
             var work = Singularity.BackgroundWork.observe ();
             followed[app_id] = work;
