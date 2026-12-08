@@ -185,17 +185,17 @@ namespace Singularity.Apps.Store {
                 offline_index = pages;
                 add_page (new WelcomeScene ("network-error"),
                     _("Connect to the Internet"),
-                    _("The Store needs a connection to show and install apps. Turn on Wi-Fi or plug in a cable, and this page moves on by itself."));
+                    _("The Store requires an internet connection. This page continues once connected."));
             }
             flathub_scene = new WelcomeScene ("dev.sinty.store");
             add_page (flathub_scene,
-                _("Your Favorite Apps Are Already Here"),
-                _("Browsers, music, chat, games and the tools you use every day are ready to install, and the Store keeps them up to date for you."));
+                _("Apps from Flathub"),
+                _("Browsers, music, chat and games. The Store keeps them updated."));
             if (with_collection) {
                 collection_scene = new WelcomeScene ("emblem-singularity");
                 add_page (collection_scene,
-                    _("Meet the Singularity Apps"),
-                    _("Discover our own collection: native apps made for this desktop, light, consistent and built to work together."));
+                    _("Singularity Apps"),
+                    _("Native apps built for this desktop."));
             }
 
             string[] names = {};

@@ -67,7 +67,7 @@ namespace Singularity.Apps.Store {
             }
             var msg = new Soup.Message ("GET", url);
             var bytes = yield session.send_and_read_async (msg, Priority.DEFAULT, null);
-            if (msg.status_code != 200) throw new IOError.FAILED (_("Could not download the plugin catalog (%u)").printf (msg.status_code));
+            if (msg.status_code != 200) throw new IOError.FAILED (_("Couldn't download the plugin catalog (%u)").printf (msg.status_code));
             return bytes;
         }
 
@@ -107,7 +107,7 @@ namespace Singularity.Apps.Store {
         }
 
         public async void install (PluginEntry p) throws Error {
-            if (p.url == null || p.sha256 == null) throw new IOError.NOT_SUPPORTED (_("This plugin is not available for this computer"));
+            if (p.url == null || p.sha256 == null) throw new IOError.NOT_SUPPORTED (_("This plugin does not support this computer"));
             var session = new Soup.Session ();
             var bytes = yield fetch (session, p.url);
             var sum = Checksum.compute_for_bytes (ChecksumType.SHA256, bytes);
@@ -123,7 +123,7 @@ namespace Singularity.Apps.Store {
             var proc = launcher.spawnv ({ "tar", "-xzf", archive, "-C", tmp, "--no-same-owner", "--no-same-permissions" });
             yield proc.wait_async (null);
             FileUtils.unlink (archive);
-            if (!proc.get_successful ()) throw new IOError.FAILED (_("Could not unpack the plugin"));
+            if (!proc.get_successful ()) throw new IOError.FAILED (_("Couldn't unpack the plugin"));
             if (!has_plugin_file (tmp)) throw new IOError.FAILED (_("The bundle has no plugin description"));
             remove_tree (dir);
             FileUtils.rename (tmp, dir);
@@ -278,7 +278,7 @@ namespace Singularity.Apps.Store {
                 shown++;
             }
             status.visible = shown == 0;
-            if (shown == 0) status.label = _("No plugins for your apps yet");
+            if (shown == 0) status.label = _("No Plugins for Your Apps");
         }
 
         private Widget card (PluginEntry p) {

@@ -2,7 +2,7 @@
 Version=1.0
 Type=Application
 Name=Store
-Comment=Browse and install applications
+Comment=Install and update apps
 Exec=singularity-store %u
 Icon=dev.sinty.store
 Terminal=false

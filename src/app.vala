@@ -201,7 +201,7 @@ namespace Singularity.Apps.Store {
                 var entry = new KeyFile ();
                 entry.set_string ("Desktop Entry", "Type", "Application");
                 entry.set_string ("Desktop Entry", "Name", _("App Update Check"));
-                entry.set_string ("Desktop Entry", "Comment", _("Shows the number of app updates on the Store icon"));
+                entry.set_string ("Desktop Entry", "Comment", _("Update count on the Store icon"));
                 entry.set_string ("Desktop Entry", "Icon", "dev.sinty.store");
                 entry.set_string ("Desktop Entry", "Exec", "singularity-store-updates");
                 try {
@@ -949,7 +949,7 @@ namespace Singularity.Apps.Store {
             err_page.vexpand = true;
             err_page.icon_name = "network-error";
             err_page.title = _("Could Not Connect to Flathub");
-            err_page.description = _("Check your internet connection and try again.");
+            err_page.description = _("Check the internet connection and try again.");
 
             var retry = new Button.with_label (_("Try Again"));
             retry.halign = Align.CENTER;
@@ -1217,9 +1217,9 @@ namespace Singularity.Apps.Store {
                         return;
                     }
                     if (current_category != "") {
-                        show_search_status ("system-search", _("No Apps Found"), _("This category has no apps right now."), false);
+                        show_search_status ("system-search", _("No Apps Found"), "", false);
                     } else {
-                        show_search_status ("system-search", _("No Apps Found"), _("Nothing on Flathub matches “%s”. Try other words.").printf (current_search_query), true);
+                        show_search_status ("system-search", _("No Apps Found"), _("Nothing on Flathub matches “%s”.").printf (current_search_query), true);
                     }
                     return;
                 }
@@ -1236,7 +1236,7 @@ namespace Singularity.Apps.Store {
                     search_scroll.visible = true;
                     return;
                 }
-                show_search_status ("network-error", _("Could Not Connect to Flathub"), _("Check your internet connection and try again."), false);
+                show_search_status ("network-error", _("Could Not Connect to Flathub"), _("Check the internet connection and try again."), false);
             }
         }
 
@@ -1285,10 +1285,10 @@ namespace Singularity.Apps.Store {
             installed_empty.is_section = true;
             installed_empty.app_icon_name = "dev.sinty.store";
             installed_empty.title = _("Installed");
-            installed_empty.subtitle = _("Apps you install from Flathub appear here");
-            installed_empty.add_action ("user-bookmarks", _("Browse Featured"), _("Apps picked by the Flathub editors"), () => activate_action ("show-featured", null));
-            installed_empty.add_action ("dev.sinty.store", _("Popular Apps"), _("The most downloaded apps on Flathub"), () => activate_action ("show-popular", null));
-            installed_empty.add_action ("system-search", _("Search Flathub"), _("Find an app by its name"), () => activate_action ("find", null));
+            installed_empty.subtitle = "";
+            installed_empty.add_action ("user-bookmarks", _("Browse Featured"), "", () => activate_action ("show-featured", null));
+            installed_empty.add_action ("dev.sinty.store", _("Popular Apps"), _("Most downloaded on Flathub"), () => activate_action ("show-popular", null));
+            installed_empty.add_action ("system-search", _("Search Flathub"), "", () => activate_action ("find", null));
             installed_empty.vexpand = true;
             installed_empty.visible = false;
             outer.append (installed_empty);
@@ -1298,7 +1298,7 @@ namespace Singularity.Apps.Store {
 
         private void refresh_installed_async () {
             installed_settled = false;
-            installed_status.label   = _("Loading installed apps…");
+            installed_status.label   = _("Loading…");
             installed_status.visible = true;
             installed_scroll.visible = false;
             installed_empty.visible = false;
@@ -1474,10 +1474,10 @@ namespace Singularity.Apps.Store {
             updates_done.is_section = true;
             updates_done.app_icon_name = "dev.sinty.store";
             updates_done.title = _("Updates");
-            updates_done.subtitle = _("All apps are up to date");
-            updates_done.add_action ("emblem-synchronizing", _("Check Again"), _("Look for new versions now"), () => refresh_updates_async ());
-            updates_done.add_action ("user-bookmarks", _("Browse Featured"), _("Apps picked by the Flathub editors"), () => activate_action ("show-featured", null));
-            updates_done.add_action ("computer", _("Installed Apps"), _("Open or remove the apps you have"), () => activate_action ("show-installed", null));
+            updates_done.subtitle = _("All Apps Up to Date");
+            updates_done.add_action ("emblem-synchronizing", _("Check Again"), "", () => refresh_updates_async ());
+            updates_done.add_action ("user-bookmarks", _("Browse Featured"), "", () => activate_action ("show-featured", null));
+            updates_done.add_action ("computer", _("Installed Apps"), "", () => activate_action ("show-installed", null));
             updates_done.vexpand = true;
             updates_done.visible = false;
             outer.append (updates_done);
@@ -1557,7 +1557,7 @@ namespace Singularity.Apps.Store {
             title.xalign = 0;
             title.add_css_class ("heading");
             group.append (title);
-            var note = new Label (_("These updates need a newer version of Sinty OS. Update the system, then they install like any other update."));
+            var note = new Label (_("These updates require a newer Sinty OS."));
             note.xalign = 0;
             note.wrap = true;
             note.add_css_class ("dim-label");
@@ -1604,8 +1604,8 @@ namespace Singularity.Apps.Store {
         }
 
         private static string held_reason (string version, string build) {
-            if (version != "") return _("Version %s needs Sinty OS %s or later").printf (version, build);
-            return _("The new version needs Sinty OS %s or later").printf (build);
+            if (version != "") return _("Version %s requires Sinty OS %s or later").printf (version, build);
+            return _("Requires Sinty OS %s or later").printf (build);
         }
 
         private static Button system_update_button () {
@@ -1738,7 +1738,7 @@ namespace Singularity.Apps.Store {
                 return;
             }
             var dialog = new ConfirmDialog (this, _("Allow New Permissions?"), null,
-                _("These updates ask for permissions the apps did not have before:") + "\n\n" + string.joinv ("\n", asking),
+                _("These updates request new permissions:") + "\n\n" + string.joinv ("\n", asking),
                 _("Allow and Update"), ConfirmDialog.ActionStyle.SUGGESTED);
             dialog.set_secondary (_("Update the Others"), ConfirmDialog.ActionStyle.DEFAULT);
             dialog.response.connect ((r) => {
@@ -1796,7 +1796,7 @@ namespace Singularity.Apps.Store {
                 return;
             }
             var dialog = new ConfirmDialog (this, _("Allow New Permissions?"), null,
-                _("This update of %s asks for permissions the app did not have before: %s").printf (app_id, permissions),
+                _("This %s update requests new permissions: %s").printf (app_id, permissions),
                 _("Allow and Update"), ConfirmDialog.ActionStyle.SUGGESTED);
             dialog.response.connect ((r) => {
                 if (r == ConfirmDialog.Response.PRIMARY) update_single (app_id, btn);
@@ -1886,7 +1886,7 @@ namespace Singularity.Apps.Store {
                 parser.load_from_data (json_str);
                 var root = parser.get_root ();
                 if (root == null || root.get_node_type () != Json.NodeType.OBJECT) {
-                    show_detail_error (_("Flathub sent no details for this app.")); return;
+                    show_detail_error (_("No details from Flathub.")); return;
                 }
                 var app_obj = root.get_object ();
                 var info    = new AppInfo ();
@@ -2974,7 +2974,7 @@ namespace Singularity.Apps.Store {
                 empty.vexpand = true;
                 empty.icon_name = "view-grid-symbolic";
                 empty.title = _("No Apps Yet");
-                empty.description = _("The collections you follow have not published any app.");
+                empty.description = _("Your collections have no apps yet.");
                 collection_box.append (empty);
                 return;
             }
@@ -3030,7 +3030,7 @@ namespace Singularity.Apps.Store {
             mark.pixel_size = 12;
             badge.append (mark);
             badge.append (new Label (_("Singularity Collection")));
-            badge.tooltip_text = _("Signed by Singularity and verified by this system");
+            badge.tooltip_text = _("Signed by Singularity, verified on install");
             return badge;
         }
 
@@ -3268,7 +3268,7 @@ namespace Singularity.Apps.Store {
                 yield proc.wait_async ();
                 work.finish ();
                 if (!proc.get_successful ()) {
-                    append_install_log (_("The installation did not complete."));
+                    append_install_log (_("Installation failed."));
                     if (btn != null) {
                         btn.label     = _("Get");
                         btn.sensitive = true;

@@ -153,7 +153,7 @@ namespace Singularity.Apps.Store {
             error = null;
             string? exe = browser_executable ();
             if (exe == null) {
-                error = _("The Browser is not installed");
+                error = _("Browser is not installed");
                 return;
             }
             try {
