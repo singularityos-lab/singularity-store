@@ -1,9 +1,9 @@
 namespace Singularity.Apps.Store {
 
     [CCode (cname = "sit_svg_new_from_bytes", cheader_filename = "sit/sit.h")]
-    private extern Gdk.Paintable gtk_svg_new_from_bytes (GLib.Bytes bytes);
+    private extern Sit.Paintable gtk_svg_new_from_bytes (GLib.Bytes bytes);
 
-    internal Gdk.Paintable icon_paintable_from_bytes (GLib.Bytes bytes, int size) throws Error {
+    internal Sit.Paintable icon_paintable_from_bytes (GLib.Bytes bytes, int size) throws Error {
         if (is_svg (bytes)) return gtk_svg_new_from_bytes (bytes);
         var key = new ByteArray ();
         key.append (bytes.get_data ());
@@ -18,10 +18,10 @@ namespace Singularity.Apps.Store {
         });
         var pixbuf = Singularity.Compute.unpack_pixbuf (packed);
         if (pixbuf == null) throw new IOError.INVALID_DATA ("unreadable icon");
-        return Gdk.Texture.for_pixbuf (pixbuf);
+        return Singularity.Imaging.texture_from_pixbuf (pixbuf);
     }
 
-    internal Gdk.Texture screenshot_texture_from_bytes (GLib.Bytes bytes) throws Error {
+    internal Sit.Texture screenshot_texture_from_bytes (GLib.Bytes bytes) throws Error {
         var packed = Singularity.Compute.shared ().call (9, Singularity.Compute.key ("store-screenshot", bytes.get_data ()), () => {
             try {
                 var stream = new MemoryInputStream.from_bytes (bytes);
@@ -32,7 +32,7 @@ namespace Singularity.Apps.Store {
         });
         var pixbuf = Singularity.Compute.unpack_pixbuf (packed);
         if (pixbuf == null) throw new IOError.INVALID_DATA ("unreadable screenshot");
-        return Gdk.Texture.for_pixbuf (pixbuf);
+        return Singularity.Imaging.texture_from_pixbuf (pixbuf);
     }
 
     private bool is_svg (GLib.Bytes bytes) {

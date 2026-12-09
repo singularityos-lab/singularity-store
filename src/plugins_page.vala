@@ -29,11 +29,11 @@ namespace Singularity.Apps.Store {
         }
 
         public static string install_root () {
-            return Path.build_filename (Environment.get_user_data_dir (), "singularity", "app-plugins");
+            return GLib.Path.build_filename (Environment.get_user_data_dir (), "singularity", "app-plugins");
         }
 
         public static string install_dir (PluginEntry p) {
-            return Path.build_filename (install_root (), p.host_dir, p.id);
+            return GLib.Path.build_filename (install_root (), p.host_dir, p.id);
         }
 
         public static bool installed (PluginEntry p) {
@@ -116,7 +116,7 @@ namespace Singularity.Apps.Store {
             string tmp = dir + ".partial";
             remove_tree (tmp);
             DirUtils.create_with_parents (tmp, 0755);
-            string archive = Path.build_filename (tmp, "bundle.tar.gz");
+            string archive = GLib.Path.build_filename (tmp, "bundle.tar.gz");
             FileUtils.set_data (archive, bytes.get_data ());
             var launcher = new SubprocessLauncher (SubprocessFlags.NONE);
             launcher.set_child_setup (Singularity.BackgroundWork.lower);
@@ -135,7 +135,7 @@ namespace Singularity.Apps.Store {
                 var d = Dir.open (dir);
                 string? name;
                 while ((name = d.read_name ()) != null) {
-                    var path = Path.build_filename (dir, name);
+                    var path = GLib.Path.build_filename (dir, name);
                     if (name.has_suffix (".plugin")) return true;
                     if (FileUtils.test (path, FileTest.IS_DIR) && has_plugin_file (path)) return true;
                 }
@@ -155,7 +155,7 @@ namespace Singularity.Apps.Store {
                 try {
                     var d = Dir.open (path);
                     string? name;
-                    while ((name = d.read_name ()) != null) remove_tree (Path.build_filename (path, name));
+                    while ((name = d.read_name ()) != null) remove_tree (GLib.Path.build_filename (path, name));
                 } catch (FileError e) {
                 }
                 DirUtils.remove (path);

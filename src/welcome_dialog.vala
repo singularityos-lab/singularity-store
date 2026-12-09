@@ -21,18 +21,18 @@ namespace Singularity.Apps.Store {
             378, 276, 38
         };
 
-        private Gdk.Paintable? center = null;
-        private Gdk.Paintable?[] icons = new Gdk.Paintable?[SLOTS.length / 3];
+        private Sit.Paintable? center = null;
+        private Sit.Paintable?[] icons = new Sit.Paintable?[SLOTS.length / 3];
         private double phase = 0;
         private uint tick = 0;
 
         public WelcomeScene (string center_icon) {
             add_css_class ("store-welcome-scene");
-            var theme = IconTheme.get_for_display (Gdk.Display.get_default ());
+            var theme = IconTheme.get_for_display (Sit.Display.get_default ());
             center = theme.lookup_icon (center_icon, null, 256, 1, TextDirection.NONE, 0);
             var gtk = Sit.Settings.get_default ();
             if (gtk != null) {
-                ulong handler = gtk.notify["gtk-enable-animations"].connect (() => animate ());
+                ulong handler = gtk.notify["sit-enable-animations"].connect (() => animate ());
                 destroy.connect (() => gtk.disconnect (handler));
             }
             map.connect (() => animate ());
@@ -41,7 +41,7 @@ namespace Singularity.Apps.Store {
 
         private void animate () {
             var gtk = Sit.Settings.get_default ();
-            bool wanted = get_mapped () && (gtk == null || gtk.gtk_enable_animations);
+            bool wanted = get_mapped () && (gtk == null || gtk.sit_enable_animations);
             if (wanted && tick == 0) {
                 tick = add_tick_callback ((w, clock) => {
                     phase = (clock.get_frame_time () / 1000000.0) % 6.0 / 6.0;
@@ -60,7 +60,7 @@ namespace Singularity.Apps.Store {
             get { return icons.length; }
         }
 
-        public void set_icon (int slot, Gdk.Paintable paintable) {
+        public void set_icon (int slot, Sit.Paintable paintable) {
             if (slot < 0 || slot >= icons.length) return;
             icons[slot] = paintable;
             queue_draw ();
@@ -79,8 +79,8 @@ namespace Singularity.Apps.Store {
             double dx = (width - W * scale) / 2;
             double dy = (height - H * scale) / 2;
             var bounds = Graphene.Rect ().init ((float) dx, (float) dy, (float) (W * scale), (float) (H * scale));
-            var rounded = Gsk.RoundedRect ().init_from_rect (bounds, (float) (18 * scale));
-            var shadow = Gdk.RGBA () { red = 0, green = 0, blue = 0, alpha = 0.28f };
+            var rounded = Sit.RoundedRect ().init_from_rect (bounds, (float) (18 * scale));
+            var shadow = Sit.RGBA () { red = 0, green = 0, blue = 0, alpha = 0.28f };
             snapshot.append_outset_shadow (rounded, shadow, 0, (float) (12 * scale), 0, (float) (30 * scale));
             snapshot.push_rounded_clip (rounded);
 
@@ -99,7 +99,7 @@ namespace Singularity.Apps.Store {
             snapshot.pop ();
         }
 
-        private static void draw_icon (Snapshot snapshot, Gdk.Paintable icon, double dx, double dy, double scale, double cx, double cy, double size) {
+        private static void draw_icon (Snapshot snapshot, Sit.Paintable icon, double dx, double dy, double scale, double cx, double cy, double size) {
             double s = size * scale;
             snapshot.save ();
             snapshot.translate (Graphene.Point () { x = (float) (dx + cx * scale - s / 2), y = (float) (dy + cy * scale - s / 2) });
@@ -173,7 +173,7 @@ namespace Singularity.Apps.Store {
 
             var provider = new CssProvider ();
             provider.load_from_string (CSS);
-            StyleContext.add_provider_for_display (Gdk.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_APPLICATION);
+            StyleContext.add_provider_for_display (Sit.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_APPLICATION);
 
             stack = new Stack ();
             stack.hexpand = true;

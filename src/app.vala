@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 using Pango;
 using Singularity;
 using Singularity.Widgets;
@@ -191,7 +190,7 @@ namespace Singularity.Apps.Store {
         }
 
         private File update_checker_autostart () {
-            return File.new_for_path (Path.build_filename (
+            return File.new_for_path (GLib.Path.build_filename (
                 Environment.get_user_config_dir (), "autostart", "dev.sinty.store.updates.desktop"));
         }
 
@@ -450,7 +449,7 @@ namespace Singularity.Apps.Store {
             main_stack.add_css_class ("store-pages");
             var provider = new CssProvider ();
             provider.load_from_string (".singularity-app:not(.ssd-mode) .store-pages > scrolledwindow > viewport > *, .singularity-app:not(.ssd-mode) .store-pages > box > scrolledwindow > viewport > * { padding-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > spinner { margin-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > .singularity-skeleton-list { margin-top: 56px; }");
-            StyleContext.add_provider_for_display (Gdk.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_USER + 1);
+            StyleContext.add_provider_for_display (Sit.Display.get_default (), provider, STYLE_PROVIDER_PRIORITY_USER + 1);
 
             setup_discover_view ();
             setup_charts_view ();
@@ -2576,7 +2575,7 @@ namespace Singularity.Apps.Store {
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((val, code, state) => {
                 if (card.get_focus_child () != null) return false;
-                if (val != Gdk.Key.Return && val != Gdk.Key.KP_Enter && val != Gdk.Key.space) return false;
+                if (val != Sit.Key.Return && val != Sit.Key.KP_Enter && val != Sit.Key.space) return false;
                 if (captured_id != "") show_app_detail (captured_id);
                 return true;
             });
@@ -3385,12 +3384,12 @@ namespace Singularity.Apps.Store {
             var provider = new Sit.CssProvider ();
             provider.load_from_data (STORE_CSS.data);
             Sit.StyleContext.add_provider_for_display (
-                Gdk.Display.get_default (), provider,
+                Sit.Display.get_default (), provider,
                 Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
             var button_provider = new Sit.CssProvider ();
             button_provider.load_from_string (INSTALL_BUTTON_CSS);
             Sit.StyleContext.add_provider_for_display (
-                Gdk.Display.get_default (), button_provider,
+                Sit.Display.get_default (), button_provider,
                 Sit.STYLE_PROVIDER_PRIORITY_USER + 1);
         }
 
