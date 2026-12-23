@@ -34,16 +34,20 @@ struct sxiReply {
     problem String
 }
 
+fn answered(value Option<sinty.Variant>) Option<sinty.Variant> {
+    sinty.CloneOption<sinty.Variant>(value, fn(kept sinty.Variant) sinty.Variant { kept.Copy() })
+}
+
 fn askSxi(method String, arguments sinty.Variant, limit i32) Result<sinty.Variant, values.Fault> {
     const bus = sxiBus() else { return .Err(values.NewFault("GLib.IOError.NOT_CONNECTED", "SXI daemon unavailable")) }
     const reply = fibers.Await<sxiReply>(fn(answer fibers.Answer<sxiReply>) void capture(bus, method, arguments, limit) {
         const given = answer.Clone()
         bus.Call(sxiName(), sxiPath(), sxiName(), method, arguments, limit,
             fn(value Option<sinty.Variant>, problem String) void capture($given) {
-                given.Give(sxiReply { value = sinty.CloneOption<sinty.Variant>(value, fn(kept sinty.Variant) sinty.Variant { kept.Copy() }) problem = text.Copy(problem) })
+                given.Give(sxiReply { value = answered(value) problem = text.Copy(problem) })
             })
     })
-    const value = reply.value else { return .Err(values.NewFault("GLib.IOError.DBUS_ERROR", reply.problem)) }
+    const value = answered(reply.value) else { return .Err(values.NewFault("GLib.IOError.DBUS_ERROR", reply.problem)) }
     .Ok(value)
 }
 
@@ -55,10 +59,10 @@ fn nameOwner(bus sinty.Bus) String {
         bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner",
             sinty.VariantTuple1(sinty.VariantText(sxiName())), sxiLimit(),
             fn(value Option<sinty.Variant>, problem String) void capture($given) {
-                given.Give(sxiReply { value = sinty.CloneOption<sinty.Variant>(value, fn(kept sinty.Variant) sinty.Variant { kept.Copy() }) problem = text.Copy(problem) })
+                given.Give(sxiReply { value = answered(value) problem = text.Copy(problem) })
             })
     })
-    const value = reply.value else { return "" }
+    const value = answered(reply.value) else { return "" }
     value.At(0).Text()
 }
 
@@ -125,10 +129,11 @@ fn SxiList(method String) jsondoc.Array {
         return jsondoc.NoArray()
     }
     const parser = jsondoc.NewParser()
-    parser.LoadFromData(reply.At(0).Text()) else fault {
+    const loaded = parser.LoadFromData(reply.At(0).Text()) else fault {
         values.Warn("SXI " + method + ": " + fault.Message)
         return jsondoc.NoArray()
     }
+    discard loaded
     const root = parser.GetRoot()
     if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return jsondoc.NewArray()
     root.GetArray()
@@ -137,13 +142,15 @@ fn SxiList(method String) jsondoc.Array {
 /// Asks the daemon to read its feeds again.
 fn SxiRefresh() Result<bool, values.Fault> {
     if !SxiReachable() return .Ok(true)
-    askSxi("Refresh", sinty.VariantTuple0(), 180000) else fault { return .Err(fault) }
+    const done = askSxi("Refresh", sinty.VariantTuple0(), 180000) else fault { return .Err(fault) }
+    discard done
     .Ok(true)
 }
 
 /// Asks the daemon for a change of one application, such as Install or Remove.
 fn SxiChange(method String, appId String) Result<bool, values.Fault> {
-    askSxi(method, sinty.VariantTuple1(sinty.VariantText(appId)), sxiLimit()) else fault { return .Err(fault) }
+    const done = askSxi(method, sinty.VariantTuple1(sinty.VariantText(appId)), sxiLimit()) else fault { return .Err(fault) }
+    discard done
     .Ok(true)
 }
 

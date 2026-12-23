@@ -125,7 +125,7 @@ fn PackageToolRememberOrigin(appId String, origin String) void {
     if PackageToolOrigins().IsNull() {
         SetPackageToolOrigins(cells.TextTable())
     }
-    PackageToolOrigins().Set(appId, strings.Copy(origin))
+    PackageToolOrigins().Set(strings.Copy(appId), strings.Copy(origin))
 }
 
 fn PackageToolManagesSources() bool {
@@ -170,7 +170,7 @@ fn PackageToolSourceApps() cells.List<jsondoc.Object> {
             const id = app.GetStringMemberWithDefault("id", "")
             if id == "" || found2.Has(id) return
             app.SetStringMember("source_title", title2)
-            found2.Set(id, app.Clone())
+            found2.Set(strings.Copy(id), app.Clone())
             apps2.Add(app.Clone())
             PackageToolRememberOrigin(id, app.GetStringMemberWithDefault("origin", PackageToolOriginValue() + values.Down(id)))
         })

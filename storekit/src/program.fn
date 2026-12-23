@@ -29,7 +29,7 @@ fn requestedView(options sinty.ParsedOptions) Option<String> {
 }
 
 fn filesOf(request sinty.StartupRequest) cells.List<platform.File> {
-    const files = cells.Handles<platform.File>()
+    const files = cells.NewList<platform.File>(fn(item platform.File) platform.File { item.Clone() }, fn(left platform.File, right platform.File) bool { left.Same(right) })
     const uris = request.Files()
     var index = 0
     while index < uris.Len() {

@@ -69,7 +69,8 @@ fn searchIconFile(id String) String {
 fn SearchReplyIds(reply String) Result<cells.List<String>, values.Fault> {
     const ids = cells.Texts()
     const parser = jsondoc.NewParser()
-    parser.LoadFromData(reply) else fault { return .Err(fault) }
+    const loaded = parser.LoadFromData(reply) else fault { return .Err(fault) }
+    discard loaded
     const root = parser.GetRoot()
     if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return .Ok(ids)
     const found = root.GetObject()
@@ -82,8 +83,8 @@ fn SearchReplyIds(reply String) Result<cells.List<String>, values.Fault> {
         index += 1
         const id = searchMember(hit, "app_id")
         if id == "" || ids.Contains(id) { continue }
-        known.Set(id, hit)
-        ids.Add(id)
+        known.Set(text.Copy(id), hit.Clone())
+        ids.Add($id)
     }
     .Ok(ids)
 }
@@ -137,7 +138,7 @@ fn answerMetas(call sinty.SearchCall) void {
         index += 1
         if !hits.Has(id) { continue }
         if searchMember(hits.At(id), "icon") == "" || values.FileExists(searchIconFile(id)) { continue }
-        missing.Add(id)
+        missing.Add(text.Copy(id))
     }
     if missing.Size() > 0 {
         const pending = values.NewIntVar(missing.Size())

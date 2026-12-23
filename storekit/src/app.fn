@@ -1685,10 +1685,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const owner = self.Clone()
             const appId2 = strings.Copy(appId)
             fibers.Start(fn() void capture($owner, $appId2, row, btn) {
-                const outcome = owner.Sxi().Remove(appId2)
                 var failure Option<values.Fault> = .None
                 while true {
-                    const done = outcome else fault {
+                    const done = owner.Sxi().Remove(appId2) else fault {
                         failure = .Some(fault)
                         break
                     }
@@ -1779,10 +1778,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const url2 = strings.Copy(url)
         const appId2 = strings.Copy(appId)
         fibers.Start(fn() void capture($owner, $url2, nameLbl, icon, $appId2) {
-            const outcome = owner.HttpSession().SendAndRead(appcore.NewHttpMessage("GET", url2), streams.NoCancellable())
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner.HttpSession().SendAndRead(appcore.NewHttpMessage("GET", url2), streams.NoCancellable()) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -2026,10 +2024,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
         dialog.SetSecondary(Tr("Update the Others"), sinty.ConfirmActionStyle.Default)
         const owner = self.Clone()
         discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner) {
-            if r.Same(sinty.ConfirmResponse.Primary) {
+            if r == sinty.ConfirmResponse.Primary {
                 owner.UpdateAll(true)
             } else {
-                if r.Same(sinty.ConfirmResponse.Secondary) {
+                if r == sinty.ConfirmResponse.Secondary {
                     owner.UpdateAll(false)
                 }
             }
@@ -2051,15 +2049,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
             values.Must(btn).SetLabel(Tr("Updating…"))
             values.Must(btn).SetSensitive(false)
             self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
-            self.Sxi().Follow(appId, values.Must(btn))
+            self.Sxi().Follow(appId, values.Must(btn).AsWidget())
         }
         const owner = self.Clone()
         const appId2 = strings.Copy(appId)
         fibers.Start(fn() void capture($owner, $appId2) {
-            const outcome = owner.Sxi().Install(appId2)
             var failure Option<values.Fault> = .None
             while true {
-                const done = outcome else fault {
+                const done = owner.Sxi().Install(appId2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -2088,10 +2085,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const proc2 = proc.Clone()
             const owner = self.Clone()
             fibers.Start(fn() void capture($proc2, $owner) {
-                const outcome = proc2.Wait(streams.NoCancellable())
                 var failure2 Option<values.Fault> = .None
                 while true {
-                    const got2 = outcome else fault {
+                    const got2 = proc2.Wait(streams.NoCancellable()) else fault {
                         failure2 = .Some(fault)
                         break
                     }
@@ -2126,7 +2122,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const owner = self.Clone()
         const appId2 = strings.Copy(appId)
         discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, $appId2, btn) {
-            if r.Same(sinty.ConfirmResponse.Primary) {
+            if r == sinty.ConfirmResponse.Primary {
                 owner.UpdateSingle(appId2, btn)
             }
         })
@@ -2441,7 +2437,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         sep.SetMarginBottom(16)
         self.DetailBox().Append(sep)
         if info.ScreenshotUrls().Size() > 0 {
-            const carousel = sinty.NewScreenshotCarousel(info.ScreenshotUrls())
+            const carousel = sinty.NewScreenshotCarousel(info.ScreenshotUrls().Size())
             carousel.Root.SetMarginBottom(20)
             self.DetailBox().Append(carousel.Root)
             self.LoadScreenshotsAsync(info.AppId(), info.ScreenshotUrls(), carousel)
@@ -2472,14 +2468,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const msg2 = msg.Clone()
         const appId2 = strings.Copy(appId)
         fibers.Start(fn() void capture($owner, $msg2, $appId2, targetBox) {
-            const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
-            if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable()) else fault {
+                    if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
                     failure = .Some(fault)
                     break
                 }
+                if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
                 const bytes = got.Clone()
                 if bytes.IsNull() || bytes.Size() == 0 return
                 const jsonStr = bytes.Text()
@@ -2647,14 +2643,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const appId2 = strings.Copy(appId)
         const cleanId2 = cleanId.Clone()
         fibers.Start(fn() void capture($owner2, $ratingsMsg2, $appId2, $cleanId2, ratingBox) {
-            const outcome = owner2.HttpSession().SendAndRead(ratingsMsg2, streams.NoCancellable())
-            if !strings.Equal(owner2.CurrentDetailAppId(), appId2) return
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner2.HttpSession().SendAndRead(ratingsMsg2, streams.NoCancellable()) else fault {
+                    if !strings.Equal(owner2.CurrentDetailAppId(), appId2) return
                     failure = .Some(fault)
                     break
                 }
+                if !strings.Equal(owner2.CurrentDetailAppId(), appId2) return
                 const bytes = got.Clone()
                 if bytes.IsNull() || bytes.Size() == 0 {
                     values.Warn("ODRS ratings: Empty response for " + cleanId2.Get())
@@ -2727,14 +2723,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const appId3 = strings.Copy(appId)
         const cleanId3 = cleanId.Clone()
         fibers.Start(fn() void capture($owner4, $msg2, $appId3, $cleanId3, targetBox) {
-            const outcome = owner4.HttpSession().SendAndRead(msg2, streams.NoCancellable())
-            if !strings.Equal(owner4.CurrentDetailAppId(), appId3) return
             var failure Option<values.Fault> = .None
             while true {
-                const got = outcome else fault {
+                const got = owner4.HttpSession().SendAndRead(msg2, streams.NoCancellable()) else fault {
+                    if !strings.Equal(owner4.CurrentDetailAppId(), appId3) return
                     failure = .Some(fault)
                     break
                 }
+                if !strings.Equal(owner4.CurrentDetailAppId(), appId3) return
                 const bytes = got.Clone()
                 if bytes.IsNull() || bytes.Size() == 0 return
                 const jsonStr = bytes.Text()
@@ -2895,14 +2891,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const msg2 = msg.Clone()
             const appId2 = strings.Copy(appId)
             fibers.Start(fn() void capture($owner, $msg2, $appId2, carousel, idx) {
-                const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
-                if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
                 var failure Option<values.Fault> = .None
                 while true {
-                    const got = outcome else fault {
+                    const got = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable()) else fault {
+                        if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
                         failure = .Some(fault)
                         break
                     }
+                    if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
                     const bytes = got.Clone()
                     const got2 = ScreenshotTextureFromBytes(bytes) else fault {
                         failure = .Some(fault)
@@ -3661,15 +3657,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
             values.Must(btn).SetLabel(Tr("Installing…"))
             values.Must(btn).SetSensitive(false)
             self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
-            self.Sxi().Follow(appId, values.Must(btn))
+            self.Sxi().Follow(appId, values.Must(btn).AsWidget())
         }
         const owner = self.Clone()
         const appId2 = strings.Copy(appId)
         fibers.Start(fn() void capture($owner, $appId2) {
-            const outcome = owner.Sxi().Install(appId2)
             var failure Option<values.Fault> = .None
             while true {
-                const done = outcome else fault {
+                const done = owner.Sxi().Install(appId2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -3758,7 +3753,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         var mark = buffer.GetMark("install-progress")
         if !mark.IsNone() {
             var start = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            start = sit.TextBufferIterAtMark(buffer, mark)
+            start = sit.TextBufferIterAtMark(buffer, values.Must(mark))
             const offset = sit.TextIterOffset(start)
             sit.TextBufferDeleteRange(buffer, start, end)
             start = sit.TextBufferIterAtOffset(buffer, offset)
@@ -3856,7 +3851,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             if !btn.IsNone() {
                 values.Must(btn).SetLabel(Tr("Open"))
                 values.Must(btn).AddCssClass("installed")
-                DeskSetTag(values.Must(btn), "store-installed", "1")
+                DeskSetTag(values.Must(btn).AsWidget(), "store-installed", "1")
                 values.Must(btn).SetSensitive(true)
             }
             const owner = self.Clone()
@@ -4097,7 +4092,7 @@ fn markActive(button sit.Button, active bool) void {
 }
 
 /// Shows a loaded icon, unless the image waits for another one by now.
-fn showIcon(image sit.Image, address String, outcome Result<values.Octets, values.Fault>) Result<bool, values.Fault> {
+fn showIcon(image sit.Image, address String, $outcome Result<values.Octets, values.Fault>) Result<bool, values.Fault> {
     const data = outcome else fault { return .Err(fault) }
     const size = image.GetPixelSize()
     const picture = IconPaintableFromBytes(data, size if size > 0 else 64) else fault { return .Err(fault) }

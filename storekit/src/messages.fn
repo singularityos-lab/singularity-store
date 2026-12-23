@@ -8,4 +8,4 @@ fn TextDomain() String { "singularity-store" }
 fn Tr(source String) String { i18n.TrIn(TextDomain(), source) }
 
 /// Translates a text of the Store that depends on a count.
-fn TrN(single String, plural String, count u64) String { i18n.TrNIn(TextDomain(), single, plural, count) }
+fn TrN(single String, plural String, count i32) String { i18n.TrNIn(TextDomain(), single, plural, count) }
