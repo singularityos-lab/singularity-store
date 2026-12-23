@@ -1,0 +1,599 @@
+package storekit
+
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct pluginEntryData {
+    id String
+    moduleValue String
+    name String
+    summary String
+    author String
+    appId String
+    hostDir String
+    version String
+    icon Option<String>
+    url Option<String>
+    sha256 Option<String>
+}
+
+struct PluginEntry implements cells.Handle<PluginEntry> {
+    cell cells.Cell<pluginEntryData>
+
+    fn Clone(self) PluginEntry { PluginEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other PluginEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Module(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.moduleValue) }) }
+
+    fn SetModule(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.moduleValue = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Summary(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.summary) }) }
+
+    fn SetSummary(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.summary = strings.Copy(value) }) }
+
+    fn Author(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.author) }) }
+
+    fn SetAuthor(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.author = strings.Copy(value) }) }
+
+    fn AppId(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.appId) }) }
+
+    fn SetAppId(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.appId = strings.Copy(value) }) }
+
+    fn HostDir(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.hostDir) }) }
+
+    fn SetHostDir(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.hostDir = strings.Copy(value) }) }
+
+    fn Version(self) String { cells.Read(self.cell, fn(data pluginEntryData) String { strings.Copy(data.version) }) }
+
+    fn SetVersion(self, value String) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.version = strings.Copy(value) }) }
+
+    fn Icon(self) Option<String> { cells.Read(self.cell, fn(data pluginEntryData) Option<String> { cells.CopyOption(data.icon) }) }
+
+    fn SetIcon(self, value Option<String>) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.icon = cells.CopyOption(value) }) }
+
+    fn Url(self) Option<String> { cells.Read(self.cell, fn(data pluginEntryData) Option<String> { cells.CopyOption(data.url) }) }
+
+    fn SetUrl(self, value Option<String>) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.url = cells.CopyOption(value) }) }
+
+    fn Sha256(self) Option<String> { cells.Read(self.cell, fn(data pluginEntryData) Option<String> { cells.CopyOption(data.sha256) }) }
+
+    fn SetSha256(self, value Option<String>) void { self.cell.Edit(fn(&data pluginEntryData) void capture(value) { data.sha256 = cells.CopyOption(value) }) }
+}
+
+fn NoPluginEntry() PluginEntry { PluginEntry { cell = cells.NullCell<pluginEntryData>() } }
+
+fn pluginEntryFields() pluginEntryData {
+
+    pluginEntryData {
+        id = ""
+        moduleValue = ""
+        name = ""
+        summary = ""
+        author = ""
+        appId = ""
+        hostDir = ""
+        version = ""
+        icon = .None
+        url = .None
+        sha256 = .None
+    }
+}
+
+fn freshPluginEntry() PluginEntry {
+
+    PluginEntry { cell = cells.NewCell(pluginEntryFields()) }
+}
+
+fn NewPluginEntry() PluginEntry {
+    const made = freshPluginEntry()
+    made
+}
+
+struct pluginCatalogData {
+    entries cells.List<PluginEntry>
+}
+
+struct PluginCatalog implements cells.Handle<PluginCatalog> {
+    cell cells.Cell<pluginCatalogData>
+
+    fn Clone(self) PluginCatalog { PluginCatalog { cell = self.cell.Clone() } }
+
+    fn Same(self, other PluginCatalog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.List<PluginEntry> { cells.Read(self.cell, fn(data pluginCatalogData) cells.List<PluginEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.List<PluginEntry>) void { self.cell.Edit(fn(&data pluginCatalogData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Load(self) Result<bool, values.Fault> {
+        const url = cells.Or(values.EnvironmentText("SINGULARITY_PLUGIN_INDEX"), PluginCatalogIndex())
+        const session = appcore.NewHttpSession()
+        session.SetUserAgent("Singularity-Store")
+        const got = PluginCatalogFetch(session, url) else fault { return .Err(fault) }
+        const index = got.Clone()
+        const got2 = PluginCatalogFetch(session, url + ".sig") else fault { return .Err(fault) }
+        const sig = got2.Clone()
+        const signature = values.DecodeBase64(cells.Strip(PluginCatalogTextOf(sig)))
+        const key = values.DecodeBase64(PluginCatalogPublicKey())
+        if !DeskVerify(key, index, signature) {
+            return .Err(values.NewFault("GLib.IOError.FAILED", Tr("The plugin catalog signature is not valid")))
+        }
+        const done = self.Parse(PluginCatalogTextOf(index)) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn Parse(self, text String) Result<bool, values.Fault> {
+        const parser = jsondoc.NewParser()
+        const got = parser.LoadFromData(text) else fault { return .Err(fault) }
+        const arr = parser.GetRoot().GetObject().GetArrayMember("plugins")
+        const list = cells.Handles<PluginEntry>()
+        var i u32 = 0
+        while i < arr.GetLength() {
+            const o = arr.GetObjectElement(i)
+            const p = NewPluginEntry()
+            p.SetIdValue(o.GetStringMember("id"))
+            p.SetModule(o.GetStringMemberWithDefault("module", p.IdValue()))
+            p.SetName(o.GetStringMember("name"))
+            p.SetSummary(o.GetStringMemberWithDefault("summary", ""))
+            p.SetAuthor(o.GetStringMemberWithDefault("author", ""))
+            p.SetAppId(o.GetStringMember("app"))
+            p.SetHostDir(o.GetStringMember("host_dir"))
+            p.SetVersion(o.GetStringMemberWithDefault("version", ""))
+            p.SetIcon(.Some(o.GetStringMember("icon")) if o.HasMember("icon") else .None)
+            if o.HasMember("bundles") {
+                const b = o.GetObjectMember("bundles")
+                if b.HasMember(PluginCatalogArch()) {
+                    const a = b.GetObjectMember(PluginCatalogArch())
+                    p.SetUrl(.Some(a.GetStringMember("url")))
+                    p.SetSha256(.Some(a.GetStringMember("sha256")))
+                }
+            }
+            if strings.Contains(p.HostDir(), "/") || strings.Contains(p.IdValue(), "/") || strings.StartsWith(p.HostDir(), ".") || strings.StartsWith(p.IdValue(), ".") {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            list.Add(p.Clone())
+            i = values.AddU32(i, 1)
+        }
+        self.SetEntries(list.Clone())
+        .Ok(true)
+    }
+
+    fn Install(self, p PluginEntry) Result<bool, values.Fault> {
+        if p.Url().IsNone() || p.Sha256().IsNone() {
+            return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", Tr("This plugin does not support this computer")))
+        }
+        const session = appcore.NewHttpSession()
+        const got = PluginCatalogFetch(session, cells.OrEmpty(p.Url())) else fault { return .Err(fault) }
+        const bytes = got.Clone()
+        const sum = platform.ComputeForOctets(platform.ChecksumType.Sha256, bytes)
+        if !cells.IsText(p.Sha256(), sum) {
+            return .Err(values.NewFault("GLib.IOError.FAILED", Tr("The downloaded plugin does not match the catalog")))
+        }
+        const dir = PluginCatalogInstallDir(p)
+        const tmp = dir + ".partial"
+        PluginCatalogRemoveTree(tmp)
+        discard values.MakeDirectories(tmp)
+        const archive = values.JoinPath([strings.Copy(tmp), "bundle.tar.gz"])
+        const done = values.WriteFile(archive, bytes) else fault { return .Err(fault) }
+        discard done
+        const launcher = streams.NewSubprocessLauncher(0)
+        launcher.SetNice(19)
+        const got2 = launcher.Spawnv(cells.TextsOf(["tar", "-xzf", strings.Copy(archive), "-C", strings.Copy(tmp), "--no-same-owner", "--no-same-permissions"])) else fault { return .Err(fault) }
+        const proc = got2.Clone()
+        const got3 = proc.Wait(streams.NoCancellable()) else fault { return .Err(fault) }
+        discard values.RemoveFile(archive)
+        if !proc.Successful() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", Tr("Couldn't unpack the plugin")))
+        }
+        if !PluginCatalogHasPluginFile(tmp) {
+            return .Err(values.NewFault("GLib.IOError.FAILED", Tr("The bundle has no plugin description")))
+        }
+        PluginCatalogRemoveTree(dir)
+        discard values.RenameFile(tmp, dir)
+        PluginCatalogSetEnabled(p, true)
+        .Ok(true)
+    }
+
+    fn Remove(self, p PluginEntry) void {
+        PluginCatalogSetEnabled(p, false)
+        PluginCatalogRemoveTree(PluginCatalogInstallDir(p))
+    }
+}
+
+fn NoPluginCatalog() PluginCatalog { PluginCatalog { cell = cells.NullCell<pluginCatalogData>() } }
+
+fn pluginCatalogFields() pluginCatalogData {
+
+    pluginCatalogData {
+        entries = cells.Handles<PluginEntry>()
+    }
+}
+
+fn freshPluginCatalog() PluginCatalog {
+
+    PluginCatalog { cell = cells.NewCell(pluginCatalogFields()) }
+}
+
+fn NewPluginCatalog() PluginCatalog {
+    const made = freshPluginCatalog()
+    made
+}
+
+fn PluginCatalogIndex() String { "https://raw.githubusercontent.com/singularityos-lab/singularity-plugins/main/index.json" }
+
+fn PluginCatalogPublicKey() String { "es4syb41iCgyKI8jqUFLIXKPvq0Ur0zUybHhE2bQvhQ=" }
+
+fn PluginCatalogArch() String {
+    const machine = DeskMachine()
+    return "aarch64" if machine == "aarch64" || machine == "arm64" else "x86_64"
+}
+
+fn PluginCatalogInstallRoot() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity", "app-plugins"])
+}
+
+fn PluginCatalogInstallDir(p PluginEntry) String {
+    return values.JoinPath([PluginCatalogInstallRoot(), p.HostDir(), p.IdValue()])
+}
+
+fn PluginCatalogInstalled(p PluginEntry) bool {
+    return values.IsDirectory(PluginCatalogInstallDir(p))
+}
+
+fn PluginCatalogTextOf(bytes values.Octets) String {
+    const sb = cells.NewWriter()
+    sb.Append(cells.Substring(bytes.Text(), 0, values.IntOfI64(i64.From(bytes.Size()))))
+    return sb.Text()
+}
+
+fn PluginCatalogFetch(session appcore.HttpSession, url String) Result<values.Octets, values.Fault> {
+    if strings.StartsWith(url, "file://") {
+        var data = values.NoOctets()
+        const got = values.ReadFile(cells.OrEmpty(platform.FileForUri(url).GetPath())) else fault { return .Err(fault) }
+        data = got.Clone()
+        return .Ok(data.Copy())
+    }
+    const msg = appcore.NewHttpMessage("GET", url)
+    const got = session.SendAndRead(msg, streams.NoCancellable()) else fault { return .Err(fault) }
+    const bytes = got.Clone()
+    if msg.StatusCode() != 200 {
+        return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(Tr("Couldn't download the plugin catalog (%u)"), format.U32(msg.StatusCode()))))
+    }
+    return .Ok(bytes)
+}
+
+fn PluginCatalogAppInstalled(appId String) bool {
+    return DeskHasEntry(appId + ".desktop")
+}
+
+fn PluginCatalogHasPluginFile(dir String) bool {
+    for name in DeskFolderNames(dir).Items() {
+        const path = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+        if strings.EndsWith(name, ".plugin") return true
+        if values.IsDirectory(path) && PluginCatalogHasPluginFile(path) return true
+    }
+    return false
+}
+
+fn PluginCatalogRemoveTree(path String) void {
+    if DeskPathKind(path) == 0 return
+    if DeskPathKind(path) == 1 {
+        for name in DeskFolderNames(path).Items() {
+            PluginCatalogRemoveTree(values.JoinPath([strings.Copy(path), strings.Copy(name)]))
+        }
+        discard values.RemoveFile(path)
+    } else {
+        discard values.RemoveFile(path)
+    }
+}
+
+fn PluginCatalogSetEnabled(p PluginEntry, on bool) void {
+    if !DeskHasSchema("dev.sinty.desktop") return
+    const s = appcore.NewSettings("dev.sinty.desktop")
+    var list = cells.Texts()
+    for m in s.GetStrv("enabled-plugins").Items() {
+        if m != p.Module() {
+            list.Add(strings.Copy(m))
+        }
+    }
+    if on {
+        list.Add(p.Module())
+    }
+    discard s.SetStrv("enabled-plugins", list)
+}
+
+struct pluginsPageData {
+    catalog PluginCatalog
+    chips Option<sit.Box>
+    list Option<sit.Box>
+    status Option<sit.Label>
+    current String
+    loaded bool
+}
+
+struct PluginsPage implements cells.Handle<PluginsPage> {
+    native Option<sit.Box>
+    cell cells.Cell<pluginsPageData>
+
+    fn Clone(self) PluginsPage { PluginsPage { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other PluginsPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Catalog(self) PluginCatalog { cells.Read(self.cell, fn(data pluginsPageData) PluginCatalog { data.catalog.Clone() }) }
+
+    fn SetCatalog(self, value PluginCatalog) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.catalog = value.Clone() }) }
+
+    fn Chips(self) sit.Box { cells.Read(self.cell, fn(data pluginsPageData) sit.Box { values.Must(data.chips) }) }
+
+    fn SetChips(self, value sit.Box) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.chips = .Some(value) }) }
+
+    fn List(self) sit.Box { cells.Read(self.cell, fn(data pluginsPageData) sit.Box { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.Box) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Status(self) sit.Label { cells.Read(self.cell, fn(data pluginsPageData) sit.Label { values.Must(data.status) }) }
+
+    fn SetStatus(self, value sit.Label) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.status = .Some(value) }) }
+
+    fn Current(self) String { cells.Read(self.cell, fn(data pluginsPageData) String { strings.Copy(data.current) }) }
+
+    fn SetCurrent(self, value String) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.current = strings.Copy(value) }) }
+
+    fn Loaded(self) bool { cells.Read(self.cell, fn(data pluginsPageData) bool { data.loaded }) }
+
+    fn SetLoaded(self, value bool) void { self.cell.Edit(fn(&data pluginsPageData) void capture(value) { data.loaded = value }) }
+
+    fn EnsureLoaded(self) void {
+        if self.Loaded() return
+        self.SetLoaded(true)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.Load()
+        })
+    }
+
+    fn Load(self) void {
+        self.Status().SetLabel(Tr("Loading plugins"))
+        self.Status().SetVisible(true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Catalog().Load() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Status().SetLabel(e.Message)
+                self.SetLoaded(false)
+                return
+            }
+            None: {}
+        }
+        self.Status().SetVisible(false)
+        self.BuildChips()
+        self.Fill()
+    }
+
+    fn BuildChips(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Chips().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Chips().Remove(values.Must(c))
+        }
+        const apps = cells.Texts()
+        for p in self.Catalog().Entries().Items() {
+            if !PluginCatalogAppInstalled(p.AppId()) continue
+            var seen = false
+            for a in apps.Items() {
+                if a == p.AppId() {
+                    seen = true
+                }
+            }
+            if !seen {
+                apps.Add(p.AppId())
+            }
+        }
+        const all = sit.NewToggleButtonWithLabel(Tr("All Apps"))
+        all.AddCssClass("pill")
+        all.SetActive(self.Current() == "")
+        const owner = self.Clone()
+        discard all.OnToggled(fn() void capture(all, $owner) {
+            if !all.GetActive() return
+            owner.SetCurrent("")
+            owner.BuildChips()
+            owner.Fill()
+        })
+        self.Chips().Append(all)
+        for appId in apps.Items() {
+            const info = appId + ".desktop"
+            const b = sit.NewToggleButton()
+            b.AddCssClass("pill")
+            const box = sit.NewBox(sit.Orientation.Horizontal, 6)
+            const icon = DeskEntryImage(info, "")
+            icon.SetPixelSize(16)
+            box.Append(icon)
+            box.Append(sit.NewLabel(DeskEntryDisplayName(info)))
+            b.SetChild(box)
+            b.SetActive(self.Current() == appId)
+            const id = strings.Copy(appId)
+            const owner2 = self.Clone()
+            const id2 = strings.Copy(id)
+            discard b.OnToggled(fn() void capture(b, $owner2, $id2) {
+                if !b.GetActive() return
+                owner2.SetCurrent(strings.Copy(id2))
+                owner2.BuildChips()
+                owner2.Fill()
+            })
+            self.Chips().Append(b)
+        }
+    }
+
+    fn Fill(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        var shown = 0
+        for p in self.Catalog().Entries().Items() {
+            if !PluginCatalogAppInstalled(p.AppId()) continue
+            if self.Current() != "" && p.AppId() != self.Current() continue
+            self.List().Append(self.Card(p))
+            shown += 1
+        }
+        self.Status().SetVisible(shown == 0)
+        if shown == 0 {
+            self.Status().SetLabel(Tr("No Plugins for Your Apps"))
+        }
+    }
+
+    fn Card(self, p PluginEntry) sit.WidgetRef {
+        const row = sit.NewBox(sit.Orientation.Horizontal, 12)
+        row.AddCssClass("store-app-card")
+        row.SetMarginBottom(4)
+        row.SetMarginTop(row.GetMarginBottom())
+        const info = p.AppId() + ".desktop"
+        const icon Option<sit.Image> = .Some(sit.NewImageFromIconName(cells.OrEmpty(p.Icon())) if !p.Icon().IsNone() else DeskEntryImage(info, ""))
+        values.Must(icon).SetPixelSize(48)
+        row.Append(values.Must(icon))
+        const textsValue = sit.NewBox(sit.Orientation.Vertical, 2)
+        textsValue.SetHexpand(true)
+        textsValue.SetValign(sit.Align.Center)
+        const name = sit.NewLabel(p.Name())
+        name.SetXalign(0)
+        name.AddCssClass("store-app-name")
+        textsValue.Append(name)
+        const meta = sit.NewLabel(DeskEntryDisplayName(info) + " · " + p.Author())
+        meta.SetXalign(0)
+        meta.AddCssClass("store-app-developer")
+        textsValue.Append(meta)
+        const sum = sit.NewLabel(p.Summary())
+        sum.SetXalign(0)
+        sum.SetWrap(true)
+        sum.AddCssClass("store-app-summary")
+        textsValue.Append(sum)
+        row.Append(textsValue)
+        const btn = sit.NewButtonWithLabel(Tr("Remove") if PluginCatalogInstalled(p) else Tr("Get"))
+        btn.AddCssClass("store-install-btn")
+        btn.SetValign(sit.Align.Center)
+        const p3 = p.Clone()
+        const owner2 = self.Clone()
+        discard btn.OnClicked(fn() void capture($p3, $owner2, btn) {
+            if PluginCatalogInstalled(p3) {
+                owner2.Catalog().Remove(p3)
+                btn.SetLabel(Tr("Get"))
+                return
+            }
+            btn.SetSensitive(false)
+            btn.SetLabel(Tr("Installing"))
+            const owner = owner2.Clone()
+            const p2 = p3.Clone()
+            fibers.Start(fn() void capture($owner, $p2, btn) {
+                const outcome = owner.Catalog().Install(p2)
+                btn.SetSensitive(true)
+                var failure Option<values.Fault> = .None
+                while true {
+                    const done = outcome else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    btn.SetLabel(Tr("Remove"))
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        btn.SetLabel(Tr("Get"))
+                        DeskToast(owner.base().AsWidget(), e.Message)
+                    }
+                    None: {}
+                }
+            })
+        })
+        row.Append(btn)
+        return row.AsWidget()
+    }
+}
+
+fn NoPluginsPage() PluginsPage { PluginsPage { native = .None cell = cells.NullCell<pluginsPageData>() } }
+
+fn pluginsPageFields() pluginsPageData {
+
+    pluginsPageData {
+        catalog = NewPluginCatalog()
+        chips = .None
+        list = .None
+        status = .None
+        current = ""
+        loaded = false
+    }
+}
+
+fn freshPluginsPage() PluginsPage {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    PluginsPage { native = .Some(base) cell = cells.NewCell(pluginsPageFields()) }
+}
+
+fn NewPluginsPage() PluginsPage {
+    const made = freshPluginsPage()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.SetChips(sit.NewBox(sit.Orientation.Horizontal, 6))
+    made.Chips().SetMarginEnd(12)
+    made.Chips().SetMarginStart(made.Chips().GetMarginEnd())
+    made.Chips().SetMarginTop(8)
+    made.base().Append(made.Chips())
+    made.SetStatus(sit.NewLabel(""))
+    made.Status().AddCssClass("dim-label")
+    made.Status().SetMarginTop(24)
+    made.Status().SetVisible(false)
+    made.base().Append(made.Status())
+    made.SetList(sit.NewBox(sit.Orientation.Vertical, 0))
+    made.List().SetMarginEnd(12)
+    made.List().SetMarginStart(made.List().GetMarginEnd())
+    made.List().SetMarginTop(8)
+    made.List().SetMarginBottom(24)
+    const sw = sit.NewScrolledWindow()
+    sw.SetVexpand(true)
+    sw.SetChild(made.List())
+    made.base().Append(sw)
+    made
+}

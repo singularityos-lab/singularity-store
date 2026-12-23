@@ -1,0 +1,4279 @@
+package storekit
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct storeAppData {
+    mainWindow StoreWindow
+    webCatalog WebCatalog
+    webBox Option<sit.Box>
+    discoverHits jsondoc.Array
+    mainStack Option<sit.Stack>
+    sidebarRevealer Option<sit.Revealer>
+    sidebarActiveBtn Option<sit.Button>
+    gtkSearchEntry Option<sit.SearchEntry>
+    backButton Option<sit.Button>
+    httpSession appcore.HttpSession
+    storeSettings appcore.Settings
+    searchTimeoutId u32
+    currentNav String
+    discoverLoaded bool
+    discoverSettled bool
+    installedSettled bool
+    webSettled bool
+    collectionStarted bool
+    chartsLoaded bool
+    recentLoaded bool
+    installedAppIds cells.List<String>
+    installedLoadThenDiscover bool
+    pendingUpdateIds cells.List<String>
+    updateAllAction Option<sit.SimpleAction>
+    currentSearchQuery String
+    currentDetailAppId String
+    startupView Option<String>
+    startupQuery Option<String>
+    discoverSpinner Option<sit.Spinner>
+    discoverSkeleton sit.WidgetRef
+    discoverScroll Option<sit.ScrolledWindow>
+    discoverBox Option<sit.Box>
+    chartsSpinner Option<sit.Spinner>
+    chartsScroll Option<sit.ScrolledWindow>
+    chartsBox Option<sit.Box>
+    recentSpinner Option<sit.Spinner>
+    recentScroll Option<sit.ScrolledWindow>
+    recentBox Option<sit.Box>
+    searchSpinner Option<sit.Spinner>
+    searchStatus Option<sinty.StatusPage>
+    searchStatusButton Option<sit.Button>
+    currentCategory String
+    categoryButtons cells.Map<String, sit.Button>
+    searchStatusClears bool
+    searchScroll Option<sit.ScrolledWindow>
+    searchResultBox Option<sit.Box>
+    installedStatus Option<sit.Label>
+    installedScroll Option<sit.ScrolledWindow>
+    installedEmpty Option<sinty.WelcomePage>
+    installedBox Option<sit.Box>
+    updatesStatus Option<sit.Label>
+    updatesScroll Option<sit.ScrolledWindow>
+    updatesDone Option<sinty.WelcomePage>
+    updatesBox Option<sit.Box>
+    detailScroll Option<sit.ScrolledWindow>
+    detailBox Option<sit.Box>
+    installLogExpander Option<sit.Expander>
+    installLogText Option<sit.TextView>
+    sxi SxiClient
+    welcome WelcomeDialog
+    sxiApps cells.Map<String, jsondoc.Object>
+    sourceApps cells.Map<String, AppInfo>
+    sourcesKey String
+    sourcesBusy bool
+    sxiInstalled cells.Map<String, jsondoc.Object>
+    sxiButtons cells.Map<String, sit.Button>
+    collectionBtn Option<sit.Button>
+    collectionSpinner Option<sit.Spinner>
+    collectionScroll Option<sit.ScrolledWindow>
+    collectionBox Option<sit.Box>
+    collectionRefreshing bool
+    collectionRefreshedAt i64
+    pluginsPage PluginsPage
+}
+
+struct StoreApp implements cells.Handle<StoreApp> {
+    native Option<sinty.Application>
+    cell cells.Cell<storeAppData>
+
+    fn Clone(self) StoreApp { StoreApp { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other StoreApp) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.Application { values.Must(self.native) }
+
+    fn MainWindow(self) StoreWindow { cells.Read(self.cell, fn(data storeAppData) StoreWindow { data.mainWindow.Clone() }) }
+
+    fn SetMainWindow(self, value StoreWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.mainWindow = value.Clone() }) }
+
+    fn WebCatalog(self) WebCatalog { cells.Read(self.cell, fn(data storeAppData) WebCatalog { data.webCatalog.Clone() }) }
+
+    fn SetWebCatalog(self, value WebCatalog) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.webCatalog = value.Clone() }) }
+
+    fn WebBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.webBox) }) }
+
+    fn SetWebBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.webBox = .Some(value) }) }
+
+    fn DiscoverHits(self) jsondoc.Array { cells.Read(self.cell, fn(data storeAppData) jsondoc.Array { data.discoverHits.Clone() }) }
+
+    fn SetDiscoverHits(self, value jsondoc.Array) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverHits = value.Clone() }) }
+
+    fn MainStack(self) sit.Stack { cells.Read(self.cell, fn(data storeAppData) sit.Stack { values.Must(data.mainStack) }) }
+
+    fn SetMainStack(self, value sit.Stack) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.mainStack = .Some(value) }) }
+
+    fn SidebarRevealer(self) Option<sit.Revealer> { cells.Read(self.cell, fn(data storeAppData) Option<sit.Revealer> { data.sidebarRevealer }) }
+
+    fn SetSidebarRevealer(self, value Option<sit.Revealer>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sidebarRevealer = value }) }
+
+    fn SidebarActiveBtn(self) Option<sit.Button> { cells.Read(self.cell, fn(data storeAppData) Option<sit.Button> { data.sidebarActiveBtn }) }
+
+    fn SetSidebarActiveBtn(self, value Option<sit.Button>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sidebarActiveBtn = value }) }
+
+    fn GtkSearchEntry(self) sit.SearchEntry { cells.Read(self.cell, fn(data storeAppData) sit.SearchEntry { values.Must(data.gtkSearchEntry) }) }
+
+    fn SetGtkSearchEntry(self, value sit.SearchEntry) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.gtkSearchEntry = .Some(value) }) }
+
+    fn BackButton(self) sit.Button { cells.Read(self.cell, fn(data storeAppData) sit.Button { values.Must(data.backButton) }) }
+
+    fn SetBackButton(self, value sit.Button) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.backButton = .Some(value) }) }
+
+    fn HttpSession(self) appcore.HttpSession { cells.Read(self.cell, fn(data storeAppData) appcore.HttpSession { data.httpSession.Clone() }) }
+
+    fn SetHttpSession(self, value appcore.HttpSession) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.httpSession = value.Clone() }) }
+
+    fn StoreSettings(self) appcore.Settings { cells.Read(self.cell, fn(data storeAppData) appcore.Settings { data.storeSettings.Clone() }) }
+
+    fn SetStoreSettings(self, value appcore.Settings) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.storeSettings = value.Clone() }) }
+
+    fn SearchTimeoutId(self) u32 { cells.Read(self.cell, fn(data storeAppData) u32 { data.searchTimeoutId }) }
+
+    fn SetSearchTimeoutId(self, value u32) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchTimeoutId = value }) }
+
+    fn CurrentNav(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.currentNav) }) }
+
+    fn SetCurrentNav(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.currentNav = strings.Copy(value) }) }
+
+    fn DiscoverLoaded(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.discoverLoaded }) }
+
+    fn SetDiscoverLoaded(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverLoaded = value }) }
+
+    fn DiscoverSettled(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.discoverSettled }) }
+
+    fn SetDiscoverSettled(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverSettled = value }) }
+
+    fn InstalledSettled(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.installedSettled }) }
+
+    fn SetInstalledSettled(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedSettled = value }) }
+
+    fn WebSettled(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.webSettled }) }
+
+    fn SetWebSettled(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.webSettled = value }) }
+
+    fn CollectionStarted(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.collectionStarted }) }
+
+    fn SetCollectionStarted(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionStarted = value }) }
+
+    fn ChartsLoaded(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.chartsLoaded }) }
+
+    fn SetChartsLoaded(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.chartsLoaded = value }) }
+
+    fn RecentLoaded(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.recentLoaded }) }
+
+    fn SetRecentLoaded(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.recentLoaded = value }) }
+
+    fn InstalledAppIds(self) cells.List<String> { cells.Read(self.cell, fn(data storeAppData) cells.List<String> { data.installedAppIds.Clone() }) }
+
+    fn SetInstalledAppIds(self, value cells.List<String>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedAppIds = value.Clone() }) }
+
+    fn InstalledLoadThenDiscover(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.installedLoadThenDiscover }) }
+
+    fn SetInstalledLoadThenDiscover(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedLoadThenDiscover = value }) }
+
+    fn PendingUpdateIds(self) cells.List<String> { cells.Read(self.cell, fn(data storeAppData) cells.List<String> { data.pendingUpdateIds.Clone() }) }
+
+    fn SetPendingUpdateIds(self, value cells.List<String>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.pendingUpdateIds = value.Clone() }) }
+
+    fn UpdateAllAction(self) sit.SimpleAction { cells.Read(self.cell, fn(data storeAppData) sit.SimpleAction { values.Must(data.updateAllAction) }) }
+
+    fn SetUpdateAllAction(self, value sit.SimpleAction) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.updateAllAction = .Some(value) }) }
+
+    fn CurrentSearchQuery(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.currentSearchQuery) }) }
+
+    fn SetCurrentSearchQuery(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.currentSearchQuery = strings.Copy(value) }) }
+
+    fn CurrentDetailAppId(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.currentDetailAppId) }) }
+
+    fn SetCurrentDetailAppId(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.currentDetailAppId = strings.Copy(value) }) }
+
+    fn StartupView(self) Option<String> { cells.Read(self.cell, fn(data storeAppData) Option<String> { cells.CopyOption(data.startupView) }) }
+
+    fn SetStartupView(self, value Option<String>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.startupView = cells.CopyOption(value) }) }
+
+    fn StartupQuery(self) Option<String> { cells.Read(self.cell, fn(data storeAppData) Option<String> { cells.CopyOption(data.startupQuery) }) }
+
+    fn SetStartupQuery(self, value Option<String>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.startupQuery = cells.CopyOption(value) }) }
+
+    fn DiscoverSpinner(self) sit.Spinner { cells.Read(self.cell, fn(data storeAppData) sit.Spinner { values.Must(data.discoverSpinner) }) }
+
+    fn SetDiscoverSpinner(self, value sit.Spinner) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverSpinner = .Some(value) }) }
+
+    fn DiscoverSkeleton(self) sit.WidgetRef { cells.Read(self.cell, fn(data storeAppData) sit.WidgetRef { data.discoverSkeleton }) }
+
+    fn SetDiscoverSkeleton(self, value sit.WidgetRef) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverSkeleton = value }) }
+
+    fn DiscoverScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.discoverScroll) }) }
+
+    fn SetDiscoverScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverScroll = .Some(value) }) }
+
+    fn DiscoverBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.discoverBox) }) }
+
+    fn SetDiscoverBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.discoverBox = .Some(value) }) }
+
+    fn ChartsSpinner(self) sit.Spinner { cells.Read(self.cell, fn(data storeAppData) sit.Spinner { values.Must(data.chartsSpinner) }) }
+
+    fn SetChartsSpinner(self, value sit.Spinner) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.chartsSpinner = .Some(value) }) }
+
+    fn ChartsScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.chartsScroll) }) }
+
+    fn SetChartsScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.chartsScroll = .Some(value) }) }
+
+    fn ChartsBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.chartsBox) }) }
+
+    fn SetChartsBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.chartsBox = .Some(value) }) }
+
+    fn RecentSpinner(self) sit.Spinner { cells.Read(self.cell, fn(data storeAppData) sit.Spinner { values.Must(data.recentSpinner) }) }
+
+    fn SetRecentSpinner(self, value sit.Spinner) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.recentSpinner = .Some(value) }) }
+
+    fn RecentScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.recentScroll) }) }
+
+    fn SetRecentScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.recentScroll = .Some(value) }) }
+
+    fn RecentBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.recentBox) }) }
+
+    fn SetRecentBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.recentBox = .Some(value) }) }
+
+    fn SearchSpinner(self) sit.Spinner { cells.Read(self.cell, fn(data storeAppData) sit.Spinner { values.Must(data.searchSpinner) }) }
+
+    fn SetSearchSpinner(self, value sit.Spinner) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchSpinner = .Some(value) }) }
+
+    fn SearchStatus(self) sinty.StatusPage { cells.Read(self.cell, fn(data storeAppData) sinty.StatusPage { values.Must(data.searchStatus) }) }
+
+    fn SetSearchStatus(self, value sinty.StatusPage) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchStatus = .Some(value) }) }
+
+    fn SearchStatusButton(self) sit.Button { cells.Read(self.cell, fn(data storeAppData) sit.Button { values.Must(data.searchStatusButton) }) }
+
+    fn SetSearchStatusButton(self, value sit.Button) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchStatusButton = .Some(value) }) }
+
+    fn CurrentCategory(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.currentCategory) }) }
+
+    fn SetCurrentCategory(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.currentCategory = strings.Copy(value) }) }
+
+    fn CategoryButtons(self) cells.Map<String, sit.Button> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, sit.Button> { data.categoryButtons.Clone() }) }
+
+    fn SetCategoryButtons(self, value cells.Map<String, sit.Button>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.categoryButtons = value.Clone() }) }
+
+    fn SearchStatusClears(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.searchStatusClears }) }
+
+    fn SetSearchStatusClears(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchStatusClears = value }) }
+
+    fn SearchScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.searchScroll) }) }
+
+    fn SetSearchScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchScroll = .Some(value) }) }
+
+    fn SearchResultBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.searchResultBox) }) }
+
+    fn SetSearchResultBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.searchResultBox = .Some(value) }) }
+
+    fn InstalledStatus(self) sit.Label { cells.Read(self.cell, fn(data storeAppData) sit.Label { values.Must(data.installedStatus) }) }
+
+    fn SetInstalledStatus(self, value sit.Label) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedStatus = .Some(value) }) }
+
+    fn InstalledScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.installedScroll) }) }
+
+    fn SetInstalledScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedScroll = .Some(value) }) }
+
+    fn InstalledEmpty(self) sinty.WelcomePage { cells.Read(self.cell, fn(data storeAppData) sinty.WelcomePage { values.Must(data.installedEmpty) }) }
+
+    fn SetInstalledEmpty(self, value sinty.WelcomePage) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedEmpty = .Some(value) }) }
+
+    fn InstalledBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.installedBox) }) }
+
+    fn SetInstalledBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installedBox = .Some(value) }) }
+
+    fn UpdatesStatus(self) sit.Label { cells.Read(self.cell, fn(data storeAppData) sit.Label { values.Must(data.updatesStatus) }) }
+
+    fn SetUpdatesStatus(self, value sit.Label) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.updatesStatus = .Some(value) }) }
+
+    fn UpdatesScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.updatesScroll) }) }
+
+    fn SetUpdatesScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.updatesScroll = .Some(value) }) }
+
+    fn UpdatesDone(self) sinty.WelcomePage { cells.Read(self.cell, fn(data storeAppData) sinty.WelcomePage { values.Must(data.updatesDone) }) }
+
+    fn SetUpdatesDone(self, value sinty.WelcomePage) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.updatesDone = .Some(value) }) }
+
+    fn UpdatesBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.updatesBox) }) }
+
+    fn SetUpdatesBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.updatesBox = .Some(value) }) }
+
+    fn DetailScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.detailScroll) }) }
+
+    fn SetDetailScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.detailScroll = .Some(value) }) }
+
+    fn DetailBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.detailBox) }) }
+
+    fn SetDetailBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.detailBox = .Some(value) }) }
+
+    fn InstallLogExpander(self) sit.Expander { cells.Read(self.cell, fn(data storeAppData) sit.Expander { values.Must(data.installLogExpander) }) }
+
+    fn SetInstallLogExpander(self, value sit.Expander) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installLogExpander = .Some(value) }) }
+
+    fn InstallLogText(self) sit.TextView { cells.Read(self.cell, fn(data storeAppData) sit.TextView { values.Must(data.installLogText) }) }
+
+    fn SetInstallLogText(self, value sit.TextView) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.installLogText = .Some(value) }) }
+
+    fn Sxi(self) SxiClient { cells.Read(self.cell, fn(data storeAppData) SxiClient { data.sxi.Clone() }) }
+
+    fn SetSxi(self, value SxiClient) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxi = value.Clone() }) }
+
+    fn Welcome(self) WelcomeDialog { cells.Read(self.cell, fn(data storeAppData) WelcomeDialog { data.welcome.Clone() }) }
+
+    fn SetWelcome(self, value WelcomeDialog) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.welcome = value.Clone() }) }
+
+    fn SxiApps(self) cells.Map<String, jsondoc.Object> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, jsondoc.Object> { data.sxiApps.Clone() }) }
+
+    fn SetSxiApps(self, value cells.Map<String, jsondoc.Object>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxiApps = value.Clone() }) }
+
+    fn SourceApps(self) cells.Map<String, AppInfo> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, AppInfo> { data.sourceApps.Clone() }) }
+
+    fn SetSourceApps(self, value cells.Map<String, AppInfo>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sourceApps = value.Clone() }) }
+
+    fn SourcesKey(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.sourcesKey) }) }
+
+    fn SetSourcesKey(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sourcesKey = strings.Copy(value) }) }
+
+    fn SourcesBusy(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.sourcesBusy }) }
+
+    fn SetSourcesBusy(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sourcesBusy = value }) }
+
+    fn SxiInstalled(self) cells.Map<String, jsondoc.Object> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, jsondoc.Object> { data.sxiInstalled.Clone() }) }
+
+    fn SetSxiInstalled(self, value cells.Map<String, jsondoc.Object>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxiInstalled = value.Clone() }) }
+
+    fn SxiButtons(self) cells.Map<String, sit.Button> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, sit.Button> { data.sxiButtons.Clone() }) }
+
+    fn SetSxiButtons(self, value cells.Map<String, sit.Button>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxiButtons = value.Clone() }) }
+
+    fn CollectionBtn(self) sit.Button { cells.Read(self.cell, fn(data storeAppData) sit.Button { values.Must(data.collectionBtn) }) }
+
+    fn SetCollectionBtn(self, value sit.Button) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionBtn = .Some(value) }) }
+
+    fn CollectionSpinner(self) sit.Spinner { cells.Read(self.cell, fn(data storeAppData) sit.Spinner { values.Must(data.collectionSpinner) }) }
+
+    fn SetCollectionSpinner(self, value sit.Spinner) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionSpinner = .Some(value) }) }
+
+    fn CollectionScroll(self) sit.ScrolledWindow { cells.Read(self.cell, fn(data storeAppData) sit.ScrolledWindow { values.Must(data.collectionScroll) }) }
+
+    fn SetCollectionScroll(self, value sit.ScrolledWindow) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionScroll = .Some(value) }) }
+
+    fn CollectionBox(self) sit.Box { cells.Read(self.cell, fn(data storeAppData) sit.Box { values.Must(data.collectionBox) }) }
+
+    fn SetCollectionBox(self, value sit.Box) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionBox = .Some(value) }) }
+
+    fn CollectionRefreshing(self) bool { cells.Read(self.cell, fn(data storeAppData) bool { data.collectionRefreshing }) }
+
+    fn SetCollectionRefreshing(self, value bool) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionRefreshing = value }) }
+
+    fn CollectionRefreshedAt(self) i64 { cells.Read(self.cell, fn(data storeAppData) i64 { data.collectionRefreshedAt }) }
+
+    fn SetCollectionRefreshedAt(self, value i64) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.collectionRefreshedAt = value }) }
+
+    fn PluginsPage(self) PluginsPage { cells.Read(self.cell, fn(data storeAppData) PluginsPage { data.pluginsPage.Clone() }) }
+
+    fn SetPluginsPage(self, value PluginsPage) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.pluginsPage = value.Clone() }) }
+
+    fn OpenFiles(self, files cells.List<platform.File>) void {
+        var id Option<String> = .None
+        for file in files.Items() {
+            id = sinty.StorePageId(file.GetUri())
+            if !id.IsNone() break
+        }
+        if !id.IsNone() {
+            self.OpenAppPage(cells.OrEmpty(id))
+        } else {
+            self.ShowWindow()
+        }
+    }
+
+    fn OpenAppPage(self, appId String) void {
+        self.ShowWindow()
+        self.GtkSearchEntry().SetText("")
+        self.ShowAppDetail(appId)
+    }
+
+    fn OpenSearch(self, query String) void {
+        self.ShowWindow()
+        self.GtkSearchEntry().SetText(query)
+    }
+
+    fn Startup(self) void {
+        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:140", "emission of GLib.Application.startup")
+        self.SetHttpSession(appcore.NewHttpSession())
+        self.HttpSession().SetTimeout(12)
+        self.LoadSettings()
+        self.SetupStyles()
+        self.SetupMenu()
+        self.EnsureFlathubRemote()
+        self.EnsureUpdateChecker()
+    }
+
+    fn UpdateCheckerAutostart(self) platform.File {
+        return platform.FileForPath(values.JoinPath([values.UserConfigDirectory(), "autostart", "dev.sinty.store.updates.desktop"]))
+    }
+
+    fn EnsureUpdateChecker(self) void {
+        const autostart = self.UpdateCheckerAutostart()
+        if !self.StoreSettings().IsNull() && !self.StoreSettings().GetBoolean("update-check-added") {
+            const entry = platform.NewKeyFile()
+            entry.SetString("Desktop Entry", "Type", "Application")
+            entry.SetString("Desktop Entry", "Name", Tr("App Update Check"))
+            entry.SetString("Desktop Entry", "Comment", Tr("Update count on the Store icon"))
+            entry.SetString("Desktop Entry", "Icon", "dev.sinty.store")
+            entry.SetString("Desktop Entry", "Exec", "singularity-store-updates")
+            var failure Option<values.Fault> = .None
+            while true {
+                discard values.MakeDirectories(cells.OrEmpty(autostart.GetParent().GetPath()))
+                const got = entry.SaveToFile(cells.OrEmpty(autostart.GetPath())) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard self.StoreSettings().SetBoolean("update-check-added", true)
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Update check autostart error: " + e.Message)
+                }
+                None: {}
+            }
+        }
+        if autostart.QueryExists() {
+            self.WakeUpdateChecker()
+        }
+    }
+
+    fn WakeUpdateChecker(self) void {
+
+    }
+
+    fn EnsureFlathubRemote(self) void {
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.EnsureFlathubRemoteAsync()
+        })
+    }
+
+    fn EnsureFlathubRemoteAsync(self) void {
+        discard PackageToolCpak()
+        PackageToolEnsureRemote()
+    }
+
+    fn SetupMenu(self) void {
+        const menu = sit.NewMenu()
+        const file = sit.NewMenu()
+        const f1 = sit.NewMenu()
+        f1.Append(.Some(Tr("Update All Apps")), .Some("app.update-all"))
+        file.AppendSection(.None, f1)
+        const f2 = sit.NewMenu()
+        f2.Append(.Some(Tr("Close Window")), .Some("win.close"))
+        f2.Append(.Some(Tr("Quit")), .Some("app.quit"))
+        file.AppendSection(.None, f2)
+        menu.AppendSubmenu(.Some(Tr("File")), file)
+        const editValue = sit.NewMenu()
+        const e1 = sit.NewMenu()
+        e1.Append(.Some(Tr("Find")), .Some("app.find"))
+        editValue.AppendSection(.None, e1)
+        const e2 = sit.NewMenu()
+        e2.Append(.Some(Tr("Settings")), .Some("app.settings"))
+        editValue.AppendSection(.None, e2)
+        menu.AppendSubmenu(.Some(Tr("Edit")), editValue)
+        const viewValue = sit.NewMenu()
+        const v1 = sit.NewMenu()
+        v1.Append(.Some(Tr("Featured")), .Some("app.show-featured"))
+        v1.Append(.Some(Tr("Popular")), .Some("app.show-popular"))
+        v1.Append(.Some(Tr("Recently Updated")), .Some("app.show-recent"))
+        viewValue.AppendSection(.None, v1)
+        const v2 = sit.NewMenu()
+        v2.Append(.Some(Tr("Installed")), .Some("app.show-installed"))
+        v2.Append(.Some(Tr("Updates")), .Some("app.show-updates"))
+        viewValue.AppendSection(.None, v2)
+        const v3 = sit.NewMenu()
+        v3.Append(.Some(Tr("Back")), .Some("app.back"))
+        v3.Append(.Some(Tr("Toggle Sidebar")), .Some("app.toggle-sidebar"))
+        viewValue.AppendSection(.None, v3)
+        menu.AppendSubmenu(.Some(Tr("View")), viewValue)
+        self.base().SetMenubar(menu)
+        const settingsAction = sit.NewSimpleAction("settings", .None)
+        const chosen = fn(parameter appcore.Variant) void {
+            DeskOpenAppSettings()
+        }
+        discard settingsAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        self.base().AddAction(settingsAction)
+        self.SetUpdateAllAction(sit.NewSimpleAction("update-all", .None))
+        self.UpdateAllAction().SetEnabled(false)
+        const owner = self.Clone()
+        const chosen2 = fn(value1 appcore.Variant) void capture($owner) { discard owner.OnUpdateAllClicked() }
+        discard self.UpdateAllAction().OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
+        self.base().AddAction(self.UpdateAllAction())
+        self.base().SetAccelsForAction("app.find", ["<Control>f"])
+        self.base().SetAccelsForAction("app.settings", ["<Control>comma"])
+        self.base().SetAccelsForAction("app.back", ["<Alt>Left"])
+        self.base().SetAccelsForAction("app.toggle-sidebar", ["F9"])
+        self.base().SetAccelsForAction("win.close", ["<Control>w"])
+    }
+
+    fn AddNavAction(self, name String, btn sit.Button) void {
+        const actionValue = sit.NewSimpleAction(name, .None)
+        const chosen = fn(parameter appcore.Variant) void capture(btn) {
+            DeskPress(btn)
+        }
+        discard actionValue.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        self.base().AddAction(actionValue)
+    }
+
+    fn LoadSettings(self) void {
+        if DeskHasSchema("dev.sinty.store") {
+            self.SetStoreSettings(appcore.NewSettings("dev.sinty.store"))
+        }
+    }
+
+    fn SaveModel(self) appcore.Variant {
+        return appcore.NewVariantDict(appcore.NoVariant()).End()
+    }
+
+    fn RestoreModel(self, model appcore.Variant) Result<bool, values.Fault> {
+        .Ok(true)
+    }
+
+    fn WindowKind(self, w sit.Window) String {
+        if !StoreWindowOf(.Some(w)).IsNull() return "store"
+        if !WelcomeDialogOf(.Some(w)).IsNull() return "welcome"
+        return ""
+    }
+
+    fn SaveWindow(self, w sit.Window) appcore.Variant {
+        const d = appcore.NewVariantDict(appcore.NoVariant())
+        if !WelcomeDialogOf(.Some(w)).IsNull() {
+            d.InsertValue("page", appcore.VariantInt32(WelcomeDialogOf(.Some(w)).Page()))
+            return d.End()
+        }
+        d.InsertValue("nav", appcore.VariantString(self.CurrentNav()))
+        const found = self.MainStack().GetVisibleChildName()
+        d.InsertValue("view", appcore.VariantString(strings.Copy(found) if !false else ""))
+        d.InsertValue("app", appcore.VariantString(self.CurrentDetailAppId()))
+        d.InsertValue("category", appcore.VariantString(self.CurrentCategory()))
+        d.InsertValue("query", appcore.VariantString(self.CurrentSearchQuery()))
+        return d.End()
+    }
+
+    fn RebuildWindow(self, kind String, data appcore.Variant) Result<Option<sit.Window>, values.Fault> {
+        if kind == "welcome" {
+            if self.MainWindow().IsNull() return .Ok(.None)
+            if !self.Welcome().IsNull() {
+                self.Welcome().base().Window.Destroy()
+            }
+            self.OpenWelcome()
+            const page = appcore.NewVariantDict(data).LookupValue("page", "i")
+            if !page.IsNull() {
+                self.Welcome().SetPage(page.GetInt32())
+            }
+            const shown = self.Welcome()
+            const deadline = values.MonotonicMicros() + i64.From(StoreAppSettleMs() * 1000)
+            while shown.Pending() > 0 && values.MonotonicMicros() < deadline {
+                const waiting = fibers.Current()
+                const resume2 = NewSourceFunc(fn() bool capture($waiting) {
+                    waiting.Resume()
+                    false
+                })
+                const resume = resume2.Clone()
+                discard sit.AddTimeout(0, 40, fn() bool capture($resume) { resume.Call() })
+                fibers.Pause()
+            }
+            return .Ok(.Some(shown.base().Window))
+        }
+        if kind != "store" return .Ok(.None)
+        if !self.Welcome().IsNull() {
+            self.Welcome().base().Window.Destroy()
+        }
+        self.SetWelcome(NoWelcomeDialog())
+        if !self.MainWindow().IsNull() {
+            self.MainWindow().base().Destroy()
+        }
+        self.SetMainWindow(NoStoreWindow())
+        self.ShowWindow()
+        const d = appcore.NewVariantDict(data)
+        const nav = d.LookupValue("nav", "s").GetString()
+        const actionValue = "show-" + ("featured" if nav == "discover" else ("popular" if nav == "charts" else strings.Copy(nav)))
+        if nav != "discover" && !self.base().Native.LookupAction(actionValue).IsNone() {
+            DeskRunAction(actionValue)
+        }
+        const viewValue = d.LookupValue("view", "s").GetString()
+        const category = d.LookupValue("category", "s").GetString()
+        const query = d.LookupValue("query", "s").GetString()
+        if viewValue == "detail" {
+            self.ShowAppDetail(d.LookupValue("app", "s").GetString())
+        } else {
+            if viewValue == "search" && self.CategoryButtons().Has(category) {
+                DeskPress(values.ValueOr<sit.Button>(self.CategoryButtons().Get(category), unported("", "no empty value for Sit.Button")))
+            } else {
+                if viewValue == "search" && query != "" {
+                    self.GtkSearchEntry().SetText(query)
+                }
+            }
+        }
+        const deadline = values.MonotonicMicros() + i64.From(StoreAppSettleMs() * 1000)
+        while (!self.InstalledSettled() || !self.DiscoverSettled() || !self.WebSettled()) && values.MonotonicMicros() < deadline {
+            const waiting = fibers.Current()
+            const resume2 = NewSourceFunc(fn() bool capture($waiting) {
+                waiting.Resume()
+                false
+            })
+            const resume = resume2.Clone()
+            discard sit.AddTimeout(0, 40, fn() bool capture($resume) { resume.Call() })
+            fibers.Pause()
+        }
+        return .Ok(.Some(self.MainWindow().base().Window))
+    }
+
+    fn ShowWindow(self) void {
+        if !self.MainWindow().IsNull() {
+            self.MainWindow().base().Present()
+            return
+        }
+        self.SetMainWindow(NewStoreWindow(self.base().Native))
+        self.SetMainStack(self.MainWindow().MainStack())
+        self.SetWebCatalog(NewWebCatalog())
+        self.SetupToolbar()
+        self.SetupSidebar()
+        self.MainStack().SetTransitionType(sit.StackTransitionType.Crossfade)
+        self.MainStack().SetTransitionDuration(200)
+        self.MainStack().AddCssClass("store-pages")
+        const provider = sit.NewCssProvider()
+        provider.LoadFromString(".singularity-app:not(.ssd-mode) .store-pages > scrolledwindow > viewport > *, .singularity-app:not(.ssd-mode) .store-pages > box > scrolledwindow > viewport > * { padding-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > spinner { margin-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > .singularity-skeleton-list { margin-top: 56px; }")
+        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:342", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 1))
+        self.SetupDiscoverView()
+        self.SetupChartsView()
+        self.SetupRecentView()
+        self.SetupSearchView()
+        self.SetupInstalledView()
+        self.SetupUpdatesView()
+        self.SetupDetailView()
+        self.SetupCollectionView()
+        self.SetupPluginsView()
+        self.SetupWebView()
+        const owner = self.Clone()
+        discard self.WebCatalog().OnChanged(fn() void capture($owner) { discard owner.OnWebChanged() })
+        self.SetWebSettled(false)
+        const catalog = self.WebCatalog()
+        const catalog2 = catalog.Clone()
+        const owner2 = self.Clone()
+        fibers.Start(fn() void capture($catalog2, $owner2) {
+            catalog2.Refresh(owner2.HttpSession())
+            owner2.SetWebSettled(true)
+        })
+        const owner3 = self.Clone()
+        discard self.MainWindow().base().OnFormFactorChanged(fn(valueValue sinty.FormFactorKind) void capture($owner3) {
+            owner3.OnWebChanged()
+        })
+        self.MainWindow().base().SetContent(self.MainStack())
+        self.MainWindow().base().Present()
+        if !self.CollectionStarted() {
+            self.SetCollectionStarted(true)
+            const owner4 = self.Clone()
+            fibers.Start(fn() void capture($owner4) {
+                owner4.ConnectCollection()
+            })
+        }
+        const owner4 = self.Clone()
+        fibers.Start(fn() void capture($owner4) {
+            owner4.RefreshSources()
+        })
+        const owner6 = self.Clone()
+        discard self.MainWindow().base().Window.OnNotify("is-active", fn() void capture($owner6) {
+            if owner6.MainWindow().base().Window.IsActive() {
+                const owner5 = owner6.Clone()
+                fibers.Start(fn() void capture($owner5) {
+                    owner5.RefreshSources()
+                })
+            }
+        })
+        self.SetInstalledLoadThenDiscover(true)
+        self.RefreshInstalledAsync()
+        if !self.StartupView().IsNone() {
+            DeskRunAction(cells.OrEmpty(self.StartupView()))
+            self.SetStartupView(.None)
+        }
+        if !self.StartupQuery().IsNone() {
+            self.OpenSearch(cells.OrEmpty(self.StartupQuery()))
+            self.SetStartupQuery(.None)
+        }
+    }
+
+    fn SetupToolbar(self) void {
+        const owner = self.Clone()
+        discard self.MainWindow().base().AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar", fn() void capture($owner) {
+            owner.MainWindow().base().SetSidebarVisible(!owner.MainWindow().base().SidebarVisible())
+        })
+        const owner2 = self.Clone()
+        self.SetBackButton(self.MainWindow().base().AddBubbleIcon("go-previous-symbolic", "Back", fn() void capture($owner2) {
+            owner2.OnBackClicked()
+        }))
+        self.BackButton().SetVisible(false)
+        const back = sit.NewSimpleAction("back", .None)
+        back.SetEnabled(false)
+        const owner3 = self.Clone()
+        const chosen = fn(parameter appcore.Variant) void capture($owner3) {
+            owner3.OnBackClicked()
+        }
+        discard back.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        self.base().AddAction(back)
+        const owner4 = self.Clone()
+        discard self.BackButton().OnNotify("visible", fn() void capture(back, $owner4) {
+            back.SetEnabled(owner4.BackButton().GetVisible())
+        })
+        const owner6 = self.Clone()
+        const searchBubble = self.MainWindow().base().AddBubbleSearch(Tr("Search Apps…"), fn(t String) void capture($owner6) {
+            owner6.SetCurrentSearchQuery(cells.Strip(t))
+            if owner6.SearchTimeoutId() != 0 {
+                discard sit.RemoveSource(owner6.SearchTimeoutId())
+                owner6.SetSearchTimeoutId(0)
+            }
+            if owner6.CurrentSearchQuery() == "" {
+                owner6.ShowView(owner6.CurrentNav())
+                owner6.BackButton().SetVisible(false)
+                return
+            }
+            const owner5 = owner6.Clone()
+            owner6.SetSearchTimeoutId(sit.AddTimeout(0, 200, fn() bool capture($owner5) { owner5.DoSearchTimeout() }))
+        })
+        self.SetGtkSearchEntry(searchBubble.Entry())
+        self.GtkSearchEntry().SetKeyCaptureWidget(self.MainWindow().base().Window)
+        const find = sit.NewSimpleAction("find", .None)
+        const chosen2 = fn(parameter appcore.Variant) void capture(searchBubble) {
+            searchBubble.GrabFocusEntry()
+        }
+        discard find.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
+        self.base().AddAction(find)
+        const toggleSidebar = sit.NewSimpleAction("toggle-sidebar", .None)
+        const owner7 = self.Clone()
+        const chosen3 = fn(parameter appcore.Variant) void capture($owner7) {
+            owner7.MainWindow().base().SetSidebarVisible(!owner7.MainWindow().base().SidebarVisible())
+        }
+        discard toggleSidebar.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
+        self.base().AddAction(toggleSidebar)
+    }
+
+    fn OnBackClicked(self) void {
+        self.ShowView(self.CurrentNav())
+        self.BackButton().SetVisible(false)
+        self.GtkSearchEntry().SetText("")
+    }
+
+    fn OnSearchChanged(self) void {
+        self.SetCurrentSearchQuery(cells.Strip(self.GtkSearchEntry().GetText()))
+        if self.SearchTimeoutId() != 0 {
+            discard sit.RemoveSource(self.SearchTimeoutId())
+            self.SetSearchTimeoutId(0)
+        }
+        if self.CurrentSearchQuery() == "" {
+            self.ShowView(self.CurrentNav())
+            self.BackButton().SetVisible(false)
+            return
+        }
+        const owner = self.Clone()
+        self.SetSearchTimeoutId(sit.AddTimeout(0, 200, fn() bool capture($owner) { owner.DoSearchTimeout() }))
+    }
+
+    fn DoSearchTimeout(self) bool {
+        self.SetSearchTimeoutId(0)
+        if self.CurrentSearchQuery() != "" {
+            self.DoSearch(self.CurrentSearchQuery())
+        }
+        return false
+    }
+
+    fn SetupSidebar(self) void {
+        const sidebar = self.MainWindow().Sidebar()
+        const box = sidebar.Content
+        self.SetCollectionBtn(self.MakeSidebarButton(Tr("Singularity"), "view-grid-symbolic"))
+        self.CollectionBtn().SetVisible(false)
+        const owner = self.Clone()
+        discard self.CollectionBtn().OnClicked(fn() void capture($owner) {
+            owner.SetSidebarActive(owner.CollectionBtn())
+            owner.SetCurrentNav("collection")
+            owner.ShowView("collection")
+            owner.GtkSearchEntry().SetText("")
+            owner.BackButton().SetVisible(false)
+        })
+        box.Append(self.CollectionBtn())
+        const featuredBtn = self.MakeSidebarButton("Featured", "starred-symbolic")
+        const owner2 = self.Clone()
+        discard featuredBtn.OnClicked(fn() void capture($owner2, featuredBtn) {
+            owner2.SetSidebarActive(featuredBtn)
+            owner2.SetCurrentNav("discover")
+            owner2.ShowView("discover")
+            owner2.GtkSearchEntry().SetText("")
+            owner2.BackButton().SetVisible(false)
+        })
+        box.Append(featuredBtn)
+        const popularBtn = self.MakeSidebarButton("Popular", "view-list-symbolic")
+        const owner3 = self.Clone()
+        discard popularBtn.OnClicked(fn() void capture($owner3, popularBtn) {
+            owner3.SetSidebarActive(popularBtn)
+            owner3.SetCurrentNav("charts")
+            owner3.ShowView("charts")
+            owner3.GtkSearchEntry().SetText("")
+            owner3.BackButton().SetVisible(false)
+        })
+        box.Append(popularBtn)
+        const recentBtn = self.MakeSidebarButton("Recently Updated", "software-update-available-symbolic")
+        const owner4 = self.Clone()
+        discard recentBtn.OnClicked(fn() void capture($owner4, recentBtn) {
+            owner4.SetSidebarActive(recentBtn)
+            owner4.SetCurrentNav("recent")
+            owner4.ShowView("recent")
+            owner4.GtkSearchEntry().SetText("")
+            owner4.BackButton().SetVisible(false)
+        })
+        box.Append(recentBtn)
+        const webBtn = self.MakeSidebarButton(Tr("Web"), "web-browser-symbolic")
+        const owner5 = self.Clone()
+        discard webBtn.OnClicked(fn() void capture($owner5, webBtn) {
+            owner5.SetSidebarActive(webBtn)
+            owner5.SetCurrentNav("web")
+            owner5.ShowView("web")
+            owner5.GtkSearchEntry().SetText("")
+            owner5.BackButton().SetVisible(false)
+        })
+        box.Append(webBtn)
+        self.AddNavAction("show-web", webBtn)
+        box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
+        box.Append(sinty.NewSidebarSectionLabel("Categories"))
+        const catLabels = cells.TextsOf(["Education", "Games", "Graphics", "Internet", "Office", "Science", "System", "Video & Audio", "Development"])
+        const catIds = cells.TextsOf(["Education", "Game", "Graphics", "Network", "Office", "Science", "System", "Video", "Development"])
+        const catIcons = cells.TextsOf(["accessories-dictionary-symbolic", "applications-games-symbolic", "applications-graphics-symbolic", "network-workgroup-symbolic", "x-office-document-symbolic", "applications-science-symbolic", "applications-system-symbolic", "video-x-generic-symbolic", "applications-engineering-symbolic"])
+        for i in range(0, catLabels.Size(), 1) {
+            const lblText = catLabels.At(i)
+            const catId = catIds.At(i)
+            const iconName = catIcons.At(i)
+            const catBtn = self.MakeSidebarButton(lblText, iconName)
+            const owner6 = self.Clone()
+            const catId2 = strings.Copy(catId)
+            discard catBtn.OnClicked(fn() void capture($owner6, catBtn, $catId2) {
+                owner6.SetSidebarActive(catBtn)
+                owner6.BrowseCategory(catId2)
+                owner6.GtkSearchEntry().SetText("")
+            })
+            box.Append(catBtn)
+            self.CategoryButtons().Set(strings.Copy(catId), catBtn)
+        }
+        box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
+        const installedBtn = self.MakeSidebarButton("Installed", "computer-symbolic")
+        const owner6 = self.Clone()
+        discard installedBtn.OnClicked(fn() void capture($owner6, installedBtn) {
+            owner6.SetSidebarActive(installedBtn)
+            owner6.SetCurrentNav("installed")
+            owner6.ShowView("installed")
+            owner6.GtkSearchEntry().SetText("")
+            owner6.BackButton().SetVisible(false)
+        })
+        box.Append(installedBtn)
+        const updatesBtn = self.MakeSidebarButton("Updates", "software-update-available-symbolic")
+        const owner7 = self.Clone()
+        discard updatesBtn.OnClicked(fn() void capture($owner7, updatesBtn) {
+            owner7.SetSidebarActive(updatesBtn)
+            owner7.SetCurrentNav("updates")
+            owner7.ShowView("updates")
+            owner7.GtkSearchEntry().SetText("")
+            owner7.BackButton().SetVisible(false)
+        })
+        box.Append(updatesBtn)
+        const pluginsBtn = self.MakeSidebarButton(Tr("Plugins"), "application-x-addon-symbolic")
+        const owner8 = self.Clone()
+        discard pluginsBtn.OnClicked(fn() void capture($owner8, pluginsBtn) {
+            owner8.SetSidebarActive(pluginsBtn)
+            owner8.SetCurrentNav("plugins")
+            owner8.ShowView("plugins")
+            owner8.GtkSearchEntry().SetText("")
+            owner8.BackButton().SetVisible(false)
+        })
+        box.Append(pluginsBtn)
+        self.AddNavAction("show-plugins", pluginsBtn)
+        self.AddNavAction("show-collection", self.CollectionBtn())
+        self.AddNavAction("show-featured", featuredBtn)
+        self.AddNavAction("show-popular", popularBtn)
+        self.AddNavAction("show-recent", recentBtn)
+        self.AddNavAction("show-installed", installedBtn)
+        self.AddNavAction("show-updates", updatesBtn)
+        self.MainWindow().base().SetSidebar(sidebar.Root)
+        self.MainWindow().base().SetSidebarVisible(true)
+        self.SetSidebarActive(featuredBtn)
+    }
+
+    fn MakeSidebarButton(self, label String, iconName String) sit.Button {
+        return sinty.NewSidebarRow(iconName, label)
+    }
+
+    fn SetSidebarActive(self, btn sit.Button) void {
+        if unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:613", "type test Singularity.Widgets.SidebarRow") {
+            unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:614", "cast from Sit.Button? to Singularity.Widgets.SidebarRow").SetActive(false)
+        }
+        self.SetSidebarActiveBtn(.Some(btn))
+        if unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:617", "type test Singularity.Widgets.SidebarRow") {
+            unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:618", "cast from Sit.Button to Singularity.Widgets.SidebarRow").SetActive(true)
+        }
+    }
+
+    fn ShowView(self, viewId String) void {
+        self.MainStack().SetVisibleChildName(viewId)
+        if viewId == "discover" && !self.DiscoverLoaded() {
+            self.LoadDiscover()
+        } else {
+            if viewId == "charts" && !self.ChartsLoaded() {
+                self.LoadCharts()
+            } else {
+                if viewId == "recent" && !self.RecentLoaded() {
+                    self.LoadRecent()
+                } else {
+                    if viewId == "installed" {
+                        self.SetInstalledLoadThenDiscover(false)
+                        self.RefreshInstalledAsync()
+                    } else {
+                        if viewId == "updates" {
+                            self.RefreshUpdatesAsync()
+                            const owner = self.Clone()
+                            fibers.Start(fn() void capture($owner) {
+                                owner.RefreshCollection()
+                            })
+                        } else {
+                            if viewId == "collection" {
+                                const owner = self.Clone()
+                                fibers.Start(fn() void capture($owner) {
+                                    owner.LoadCollection()
+                                })
+                            } else {
+                                if viewId == "plugins" {
+                                    self.PluginsPage().EnsureLoaded()
+                                } else {
+                                    if viewId == "web" {
+                                        self.PopulateWeb()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn SetupDiscoverView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetDiscoverSpinner(self.MakeSpinner())
+        self.DiscoverSpinner().SetVisible(false)
+        outer.Append(self.DiscoverSpinner())
+        self.SetDiscoverSkeleton(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:660", "function Singularity.Widgets.Skeleton.list").AsWidget())
+        self.DiscoverSkeleton().SetVexpand(true)
+        outer.Append(self.DiscoverSkeleton())
+        self.SetDiscoverBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.DiscoverBox().SetMarginStart(12)
+        self.DiscoverBox().SetMarginEnd(12)
+        self.DiscoverBox().SetMarginTop(8)
+        self.DiscoverBox().SetMarginBottom(24)
+        self.SetDiscoverScroll(sit.NewScrolledWindow())
+        self.DiscoverScroll().SetChild(self.DiscoverBox())
+        self.DiscoverScroll().SetVexpand(true)
+        self.DiscoverScroll().SetVisible(false)
+        outer.Append(self.DiscoverScroll())
+        discard self.MainStack().AddNamed(outer, "discover")
+    }
+
+    fn LoadDiscover(self) void {
+        self.SetDiscoverLoaded(true)
+        self.SetDiscoverSettled(false)
+        self.DiscoverSkeleton().SetVisible(true)
+        self.DiscoverSkeleton().SetOpacity(1.0)
+        self.DiscoverScroll().SetVisible(false)
+        self.ClearBox(self.DiscoverBox())
+        const msg = appcore.NewHttpMessage("GET", "https://flathub.org/api/v2/collection/popular?page=1&per_page=18")
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnDiscoverResponse(msg2)
+        })
+    }
+
+    fn OnDiscoverResponse(self, msg appcore.HttpMessage) void {
+        var answer = values.NoOctets()
+        var broken = values.NoFault()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.HttpSession().SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            answer = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                broken = e.Clone()
+            }
+            None: {}
+        }
+        self.SetDiscoverSettled(true)
+        var failure2 Option<values.Fault> = .None
+        while true {
+            if !broken.IsNull() {
+                failure2 = .Some(broken.Clone())
+                break
+            }
+            const bytes = answer.Clone()
+            const jsonStr = bytes.Text()
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(jsonStr) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const root = parser.GetRoot()
+            if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object {
+                self.ShowDiscoverError()
+                return
+            }
+            const rootObj = root.GetObject()
+            if !rootObj.HasMember("hits") {
+                self.ShowDiscoverError()
+                return
+            }
+            self.PopulateDiscover(rootObj.GetArrayMember("hits"))
+            break
+        }
+        match failure2 {
+            Some(e): {
+                values.Warn("Discover error: " + e.Message)
+                self.ShowDiscoverError()
+            }
+            None: {}
+        }
+    }
+
+    fn PopulateDiscover(self, hits jsondoc.Array) void {
+        self.DiscoverSpinner().SetSpinning(false)
+        self.DiscoverSpinner().SetVisible(false)
+        self.ClearBox(self.DiscoverBox())
+        if hits.GetLength() == 0 {
+            self.ShowDiscoverError()
+            return
+        }
+        self.SetDiscoverHits(hits.Clone())
+        const kind = self.MainWindow().base().FormFactor()
+        if kind == sinty.FormFactorKind.Tv {
+            self.PopulateDiscoverTv(hits)
+            return
+        }
+        self.DiscoverBox().Append(self.MakeSectionLabel("Editor's Picks"))
+        const heroScroll = sit.NewScrolledWindow()
+        const policy = heroScroll.GetPolicy()
+        heroScroll.SetPolicy(policy.HscrollbarPolicy, sit.PolicyType.Never)
+        const policy2 = heroScroll.GetPolicy()
+        heroScroll.SetPolicy(sit.PolicyType.Automatic, policy2.VscrollbarPolicy)
+        const heroBox = sit.NewBox(sit.Orientation.Horizontal, 12)
+        heroBox.SetMarginBottom(8)
+        const heroCount = numeric.MinInt(3, values.IntOfU32(hits.GetLength()))
+        for i in range(0, heroCount, 1) {
+            const info = self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))
+            const hcard = self.MakeHeroCard(info)
+            heroBox.Append(hcard)
+        }
+        heroScroll.SetChild(heroBox)
+        self.DiscoverBox().Append(heroScroll)
+        if kind != sinty.FormFactorKind.Tv {
+            self.AppendWebHighlights(self.DiscoverBox(), Tr("Web Apps"), kind)
+        }
+        self.AppendSourceSections(self.DiscoverBox())
+        const newLbl = self.MakeSectionLabel("New & Noteworthy")
+        newLbl.SetMarginTop(20)
+        self.DiscoverBox().Append(newLbl)
+        const newEnd = numeric.MinInt(heroCount + 8, values.IntOfU32(hits.GetLength()))
+        for i in range(heroCount, newEnd, 1) {
+            self.DiscoverBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))))
+        }
+        if values.IntOfU32(hits.GetLength()) > newEnd {
+            const topLbl = self.MakeSectionLabel("Top Free Apps")
+            topLbl.SetMarginTop(20)
+            self.DiscoverBox().Append(topLbl)
+            const topEnd = numeric.MinInt(newEnd + 7, values.IntOfU32(hits.GetLength()))
+            for i in range(newEnd, topEnd, 1) {
+                self.DiscoverBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))))
+            }
+        }
+        discard sinty.Reveal(self.DiscoverSkeleton(), self.DiscoverScroll(), 0)
+    }
+
+    fn PopulateDiscoverTv(self, hits jsondoc.Array) void {
+        self.DiscoverBox().SetSpacing(24)
+        self.DiscoverBox().SetMarginStart(32)
+        self.DiscoverBox().SetMarginEnd(32)
+        const picks = self.WebCatalog().Highlights(sinty.FormFactorKind.Tv)
+        if picks.Size() > 0 {
+            const web = unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:785", "NewMediaShelf wants title String, tileSize i32, round bool")
+            web.SetBare(true)
+            var i u32 = 0
+            while i < values.UintOfI32(picks.Size()) {
+                const entry = picks.At(values.IntOfU32(i))
+                const art = web.AppendTile("web-browser", entry.Name(), Tr("Installed") if entry.Installed() else Tr("Web app"), .None)
+                if entry.Icon() != "" {
+                    self.LoadIconAsync(art.Icon, entry.Icon())
+                }
+                i = values.AddU32(i, 1)
+            }
+            const owner = self.Clone()
+            const picks2 = picks.Clone()
+            discard web.OnItemActivated(fn(i2 u32) void capture($owner, $picks2) {
+                owner.ActivateWeb(picks2.At(values.IntOfU32(i2)))
+            })
+            self.DiscoverBox().Append(web.Box)
+        }
+        const total = values.IntOfU32(hits.GetLength())
+        const titles = cells.TextsOf([Tr("Editor's Picks"), Tr("New & Noteworthy"), Tr("Top Free Apps")])
+        const ends = cells.IntsOf([numeric.MinInt(6, total), numeric.MinInt(14, total), numeric.MinInt(22, total)])
+        var start = 0
+        for s in range(0, titles.Size(), 1) {
+            if ends.At(s) <= start break
+            const shelf = unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:801", "NewMediaShelf wants title String, tileSize i32, round bool")
+            shelf.SetBare(true)
+            const ids = cells.Texts()
+            var i = start
+            while i < ends.At(s) {
+                const info = self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))
+                ids.Add(info.AppId())
+                const art = shelf.AppendTile("application-x-executable", info.Name(), info.Summary(), .None)
+                if !info.IconUrl().IsNone() && !cells.IsText(info.IconUrl(), "") {
+                    self.LoadIconAsync(art.Icon, cells.OrEmpty(info.IconUrl()))
+                }
+                i += 1
+            }
+            const ids2 = ids.Clone()
+            const owner = self.Clone()
+            discard shelf.OnItemActivated(fn(i2 u32) void capture($ids2, $owner) {
+                if ids2.At(values.IntOfU32(i2)) != "" {
+                    owner.ShowAppDetail(ids2.At(values.IntOfU32(i2)))
+                }
+            })
+            self.DiscoverBox().Append(shelf.Box)
+            start = ends.At(s)
+        }
+        discard sinty.Reveal(self.DiscoverSkeleton(), self.DiscoverScroll(), 0)
+    }
+
+    fn ActivateWeb(self, entry WebEntry) void {
+        if entry.Installed() {
+            self.WebCatalog().Open(entry)
+            return
+        }
+        var error Option<String> = .None
+        self.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("Installing %s…"), entry.Name())))
+        const entry2 = entry.Clone()
+        const owner = self.Clone()
+        self.WebCatalog().Install(entry, NewSourceFunc(fn() bool capture($entry2, $owner) {
+            if entry2.Installed() {
+                owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("%s is installed"), entry2.Name())))
+            }
+            return false
+        }), &error)
+        if !error.IsNone() {
+            self.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
+        }
+    }
+
+    fn ShowDiscoverError(self) void {
+        self.SetDiscoverLoaded(false)
+        self.DiscoverSpinner().SetSpinning(false)
+        self.DiscoverSpinner().SetVisible(false)
+        self.DiscoverSkeleton().SetVisible(false)
+        self.ClearBox(self.DiscoverBox())
+        const errPage = sinty.NewStatusPage("", "", "")
+        errPage.Root.SetVexpand(true)
+        errPage.SetIconName("network-error")
+        errPage.SetTitle(Tr("Could Not Connect to Flathub"))
+        errPage.SetDescription(Tr("Check the internet connection and try again."))
+        const retry = sit.NewButtonWithLabel(Tr("Try Again"))
+        retry.SetHalign(sit.Align.Center)
+        retry.AddCssClass("pill")
+        retry.AddCssClass("suggested-action")
+        const owner = self.Clone()
+        discard retry.OnClicked(fn() void capture($owner) { discard owner.OnDiscoverRetry() })
+        errPage.SetChild(.Some(retry.AsWidget()))
+        self.DiscoverBox().Append(errPage.Root)
+        self.DiscoverScroll().SetVisible(true)
+    }
+
+    fn OnDiscoverRetry(self) void {
+        self.LoadDiscover()
+    }
+
+    fn SetupChartsView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetChartsSpinner(self.MakeSpinner())
+        self.ChartsSpinner().SetVisible(false)
+        outer.Append(self.ChartsSpinner())
+        self.SetChartsBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.ChartsBox().SetMarginStart(12)
+        self.ChartsBox().SetMarginEnd(12)
+        self.ChartsBox().SetMarginTop(8)
+        self.ChartsBox().SetMarginBottom(24)
+        self.SetChartsScroll(sit.NewScrolledWindow())
+        self.ChartsScroll().SetChild(self.ChartsBox())
+        self.ChartsScroll().SetVexpand(true)
+        outer.Append(self.ChartsScroll())
+        discard self.MainStack().AddNamed(outer, "charts")
+    }
+
+    fn LoadCharts(self) void {
+        self.SetChartsLoaded(true)
+        self.ChartsSpinner().SetVisible(true)
+        self.ChartsSpinner().SetSpinning(true)
+        self.ChartsScroll().SetVisible(false)
+        self.ClearBox(self.ChartsBox())
+        const msg = appcore.NewHttpMessage("GET", "https://flathub.org/api/v2/collection/popular?page=1&per_page=30")
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnChartsResponse(msg2)
+        })
+    }
+
+    fn OnChartsResponse(self, msg appcore.HttpMessage) void {
+        var answer = values.NoOctets()
+        var broken = values.NoFault()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.HttpSession().SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            answer = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                broken = e.Clone()
+            }
+            None: {}
+        }
+        var failure2 Option<values.Fault> = .None
+        while true {
+            if !broken.IsNull() {
+                failure2 = .Some(broken.Clone())
+                break
+            }
+            const bytes = answer.Clone()
+            const jsonStr = bytes.Text()
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(jsonStr) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const rootObj = parser.GetRoot().GetObject()
+            self.ChartsSpinner().SetSpinning(false)
+            self.ChartsSpinner().SetVisible(false)
+            const hits = rootObj.GetArrayMember("hits")
+            var i u32 = 0
+            while i < hits.GetLength() {
+                self.ChartsBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(i))))
+                i = values.AddU32(i, 1)
+            }
+            self.ChartsScroll().SetVisible(true)
+            break
+        }
+        match failure2 {
+            Some(e): {
+                values.Warn("Charts error: " + e.Message)
+                self.SetChartsLoaded(false)
+                self.ChartsSpinner().SetSpinning(false)
+                self.ChartsSpinner().SetVisible(false)
+                self.ChartsScroll().SetVisible(true)
+            }
+            None: {}
+        }
+    }
+
+    fn SetupRecentView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetRecentSpinner(self.MakeSpinner())
+        self.RecentSpinner().SetVisible(false)
+        outer.Append(self.RecentSpinner())
+        self.SetRecentBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.RecentBox().SetMarginStart(12)
+        self.RecentBox().SetMarginEnd(12)
+        self.RecentBox().SetMarginTop(8)
+        self.RecentBox().SetMarginBottom(24)
+        self.SetRecentScroll(sit.NewScrolledWindow())
+        self.RecentScroll().SetChild(self.RecentBox())
+        self.RecentScroll().SetVexpand(true)
+        self.RecentScroll().SetVisible(false)
+        outer.Append(self.RecentScroll())
+        discard self.MainStack().AddNamed(outer, "recent")
+    }
+
+    fn LoadRecent(self) void {
+        self.SetRecentLoaded(true)
+        self.RecentSpinner().SetVisible(true)
+        self.RecentSpinner().SetSpinning(true)
+        self.RecentScroll().SetVisible(false)
+        self.ClearBox(self.RecentBox())
+        const msg = appcore.NewHttpMessage("GET", "https://flathub.org/api/v2/collection/recently-updated?page=1&per_page=30")
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnRecentResponse(msg2)
+        })
+    }
+
+    fn OnRecentResponse(self, msg appcore.HttpMessage) void {
+        var answer = values.NoOctets()
+        var broken = values.NoFault()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.HttpSession().SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            answer = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                broken = e.Clone()
+            }
+            None: {}
+        }
+        var failure2 Option<values.Fault> = .None
+        while true {
+            if !broken.IsNull() {
+                failure2 = .Some(broken.Clone())
+                break
+            }
+            const bytes = answer.Clone()
+            const jsonStr = bytes.Text()
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(jsonStr) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const root = parser.GetRoot()
+            self.RecentSpinner().SetSpinning(false)
+            self.RecentSpinner().SetVisible(false)
+            var hits = jsondoc.NoArray()
+            if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object {
+                const ro = root.GetObject()
+                if ro.HasMember("hits") {
+                    hits = ro.GetArrayMember("hits")
+                }
+            } else {
+                if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Array {
+                    hits = root.GetArray()
+                }
+            }
+            if !hits.IsNull() {
+                var i u32 = 0
+                while i < hits.GetLength() {
+                    self.RecentBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(i))))
+                    i = values.AddU32(i, 1)
+                }
+            }
+            self.RecentScroll().SetVisible(true)
+            break
+        }
+        match failure2 {
+            Some(e): {
+                values.Warn("Recent error: " + e.Message)
+                self.SetRecentLoaded(false)
+                self.RecentSpinner().SetSpinning(false)
+                self.RecentSpinner().SetVisible(false)
+                self.RecentScroll().SetVisible(true)
+            }
+            None: {}
+        }
+    }
+
+    fn SetupSearchView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetSearchSpinner(self.MakeSpinner())
+        self.SearchSpinner().SetVisible(false)
+        outer.Append(self.SearchSpinner())
+        self.SetSearchStatus(sinty.NewStatusPage("", "", ""))
+        self.SearchStatus().Root.SetVexpand(true)
+        self.SearchStatus().Root.SetVisible(false)
+        self.SetSearchStatusButton(sit.NewButton())
+        self.SearchStatusButton().SetHalign(sit.Align.Center)
+        self.SearchStatusButton().AddCssClass("pill")
+        self.SearchStatusButton().AddCssClass("suggested-action")
+        const owner = self.Clone()
+        discard self.SearchStatusButton().OnClicked(fn() void capture($owner) { discard owner.OnSearchStatusClicked() })
+        self.SearchStatus().SetChild(.Some(self.SearchStatusButton().AsWidget()))
+        outer.Append(self.SearchStatus().Root)
+        self.SetSearchResultBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.SearchResultBox().SetMarginStart(12)
+        self.SearchResultBox().SetMarginEnd(12)
+        self.SearchResultBox().SetMarginTop(8)
+        self.SearchResultBox().SetMarginBottom(24)
+        self.SetSearchScroll(sit.NewScrolledWindow())
+        self.SearchScroll().SetChild(self.SearchResultBox())
+        self.SearchScroll().SetVexpand(true)
+        self.SearchScroll().SetVisible(false)
+        outer.Append(self.SearchScroll())
+        discard self.MainStack().AddNamed(outer, "search")
+    }
+
+    fn ShowSearchViewLoading(self) void {
+        self.SearchSpinner().SetVisible(true)
+        self.SearchSpinner().SetSpinning(true)
+        self.SearchStatus().Root.SetVisible(false)
+        self.SearchScroll().SetVisible(false)
+        self.ClearBox(self.SearchResultBox())
+    }
+
+    fn ShowSearchStatus(self, iconName String, title String, description String, clears bool) void {
+        self.SetSearchStatusClears(clears)
+        self.SearchStatus().SetIconName(iconName)
+        self.SearchStatus().SetTitle(title)
+        self.SearchStatus().SetDescription(description)
+        self.SearchStatusButton().SetLabel(Tr("Clear Search") if clears else Tr("Try Again"))
+        self.SearchStatus().Root.SetVisible(true)
+    }
+
+    fn OnSearchStatusClicked(self) void {
+        if self.SearchStatusClears() {
+            self.GtkSearchEntry().SetText("")
+        } else {
+            if self.CurrentCategory() != "" {
+                self.BrowseCategory(self.CurrentCategory())
+            } else {
+                if self.CurrentSearchQuery() != "" {
+                    self.DoSearch(self.CurrentSearchQuery())
+                }
+            }
+        }
+    }
+
+    fn DoSearch(self, query String) void {
+        self.SetCurrentCategory("")
+        self.ShowSearchViewLoading()
+        self.MainStack().SetVisibleChildName("search")
+        self.BackButton().SetVisible(true)
+        const builder = jsondoc.NewBuilder()
+        builder.BeginObject()
+        builder.SetMemberName("query")
+        builder.AddStringValue(query)
+        builder.EndObject()
+        const gen = jsondoc.NewGenerator()
+        gen.SetRoot(builder.GetRoot())
+        const bodyStr = gen.ToData()
+        const msg = appcore.NewHttpMessage("POST", "https://flathub.org/api/v2/search")
+        msg.SetRequestBodyFromBytes("application/json", values.OctetsOfText(bodyStr))
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnSearchResponse(msg2)
+        })
+    }
+
+    fn OnSearchResponse(self, msg appcore.HttpMessage) void {
+        var answer = values.NoOctets()
+        var broken = values.NoFault()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.HttpSession().SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            answer = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                broken = e.Clone()
+            }
+            None: {}
+        }
+        const local = self.AppendCollectionMatches(self.CurrentSearchQuery()) if self.CurrentCategory() == "" else 0
+        var failure2 Option<values.Fault> = .None
+        while true {
+            if !broken.IsNull() {
+                failure2 = .Some(broken.Clone())
+                break
+            }
+            const bytes = answer.Clone()
+            const jsonStr = bytes.Text()
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(jsonStr) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const root = parser.GetRoot()
+            self.SearchSpinner().SetSpinning(false)
+            self.SearchSpinner().SetVisible(false)
+            var hits = jsondoc.NoArray()
+            if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object {
+                const ro = root.GetObject()
+                if ro.HasMember("hits") {
+                    hits = ro.GetArrayMember("hits")
+                }
+            } else {
+                if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Array {
+                    hits = root.GetArray()
+                }
+            }
+            if hits.IsNull() || hits.GetLength() == 0 {
+                if local > 0 {
+                    self.SearchScroll().SetVisible(true)
+                    return
+                }
+                if self.CurrentCategory() != "" {
+                    self.ShowSearchStatus("system-search", Tr("No Apps Found"), "", false)
+                } else {
+                    self.ShowSearchStatus("system-search", Tr("No Apps Found"), i18n.Fill1(Tr("Nothing on Flathub matches “%s”."), self.CurrentSearchQuery()), true)
+                }
+                return
+            }
+            var i u32 = 0
+            while i < hits.GetLength() {
+                self.SearchResultBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(i))))
+                i = values.AddU32(i, 1)
+            }
+            self.SearchScroll().SetVisible(true)
+            break
+        }
+        match failure2 {
+            Some(e): {
+                values.Warn("Search error: " + e.Message)
+                self.SearchSpinner().SetSpinning(false)
+                self.SearchSpinner().SetVisible(false)
+                if local > 0 {
+                    self.SearchScroll().SetVisible(true)
+                    return
+                }
+                self.ShowSearchStatus("network-error", Tr("Could Not Connect to Flathub"), Tr("Check the internet connection and try again."), false)
+            }
+            None: {}
+        }
+    }
+
+    fn BrowseCategory(self, category String) void {
+        self.SetCurrentCategory(strings.Copy(category))
+        self.ShowSearchViewLoading()
+        self.MainStack().SetVisibleChildName("search")
+        const url = "https://flathub.org/api/v2/collection/category/" + category + "?page=1&per_page=30"
+        const msg = appcore.NewHttpMessage("GET", url)
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnSearchResponse(msg2)
+        })
+    }
+
+    fn SetupInstalledView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetInstalledStatus(sit.NewLabel(Tr("Loading…")))
+        self.InstalledStatus().AddCssClass("dim-label")
+        self.InstalledStatus().SetHalign(sit.Align.Center)
+        self.InstalledStatus().SetValign(sit.Align.Center)
+        self.InstalledStatus().SetVexpand(true)
+        outer.Append(self.InstalledStatus())
+        self.SetInstalledBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.InstalledBox().SetMarginStart(24)
+        self.InstalledBox().SetMarginEnd(24)
+        self.InstalledBox().SetMarginTop(16)
+        self.InstalledBox().SetMarginBottom(24)
+        self.SetInstalledScroll(sit.NewScrolledWindow())
+        self.InstalledScroll().SetChild(self.InstalledBox())
+        self.InstalledScroll().SetVexpand(true)
+        self.InstalledScroll().SetVisible(false)
+        outer.Append(self.InstalledScroll())
+        self.SetInstalledEmpty(sinty.NewWelcomePage("", "", ""))
+        DeskMakeSection(self.InstalledEmpty(), "dev.sinty.store")
+        self.InstalledEmpty().SetTitle(Tr("Installed"))
+        self.InstalledEmpty().SetSubtitle("")
+        self.InstalledEmpty().AddAction("user-bookmarks", Tr("Browse Featured"), "", fn() void {
+            DeskRunAction("show-featured")
+        })
+        self.InstalledEmpty().AddAction("dev.sinty.store", Tr("Popular Apps"), Tr("Most downloaded on Flathub"), fn() void {
+            DeskRunAction("show-popular")
+        })
+        self.InstalledEmpty().AddAction("system-search", Tr("Search Flathub"), "", fn() void {
+            DeskRunAction("find")
+        })
+        self.InstalledEmpty().Root.SetVexpand(true)
+        self.InstalledEmpty().Root.SetVisible(false)
+        outer.Append(self.InstalledEmpty().Root)
+        discard self.MainStack().AddNamed(outer, "installed")
+    }
+
+    fn RefreshInstalledAsync(self) void {
+        self.SetInstalledSettled(false)
+        self.InstalledStatus().SetLabel(Tr("Loading…"))
+        self.InstalledStatus().SetVisible(true)
+        self.InstalledScroll().SetVisible(false)
+        self.InstalledEmpty().Root.SetVisible(false)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadInstalled()
+        })
+    }
+
+    fn ReadInstalled(self) void {
+        const ids = PackageToolInstalledIds()
+        self.SetInstalledAppIds(ids.Copy())
+        discard self.OnInstalledLoaded()
+    }
+
+    fn ReadUpdates(self) void {
+        const ids = UpdateBadgeListUpdateIds()
+        self.SetPendingUpdateIds(ids.Copy())
+        discard self.OnUpdatesChecked()
+    }
+
+    fn OnInstalledLoaded(self) bool {
+        self.SetInstalledSettled(true)
+        self.PopulateInstalledView()
+        if self.InstalledLoadThenDiscover() {
+            self.SetInstalledLoadThenDiscover(false)
+            self.LoadDiscover()
+        }
+        return false
+    }
+
+    fn PopulateInstalledView(self) void {
+        self.InstalledStatus().SetVisible(false)
+        self.ClearBox(self.InstalledBox())
+        var ids = self.InstalledAppIds().Copy()
+        for sxiId in self.SxiInstalled().Keys().Items() {
+            if !ids.Contains(sxiId) {
+                ids.Add(strings.Copy(sxiId))
+            }
+        }
+        if ids.Size() == 0 {
+            self.InstalledScroll().SetVisible(false)
+            self.InstalledEmpty().Root.SetVisible(true)
+            return
+        }
+        self.InstalledEmpty().Root.SetVisible(false)
+        const list = sit.NewListBox()
+        list.AddCssClass("boxed-list")
+        list.SetSelectionMode(sit.SelectionMode.None)
+        for appId in ids.Items() {
+            if cells.Strip(appId) == "" continue
+            list.Append(self.MakeInstalledRow(appId))
+        }
+        self.InstalledBox().Append(list)
+        self.InstalledScroll().SetVisible(true)
+    }
+
+    fn MakeInstalledRow(self, appId String) sit.ListBoxRow {
+        const row = sit.NewListBoxRow()
+        const hbox = sit.NewBox(sit.Orientation.Horizontal, 12)
+        hbox.SetMarginStart(12)
+        hbox.SetMarginEnd(12)
+        hbox.SetMarginTop(8)
+        hbox.SetMarginBottom(8)
+        var displayName = strings.Copy(appId)
+        const desktopInfo = StoreAppInstalledInfo(appId)
+        if !desktopInfo.IsNone() {
+            displayName = DeskEntryDisplayName(cells.OrEmpty(desktopInfo))
+        } else {
+            if self.SxiInstalled().Has(appId) {
+                displayName = self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiInstalled().Get(appId), jsondoc.NoObject()), "name")
+            }
+        }
+        const icon = DeskEntryImage(cells.Or(desktopInfo, ""), "application-x-executable")
+        icon.SetPixelSize(48)
+        icon.AddCssClass("store-app-icon")
+        hbox.Append(icon)
+        const infoBox = sit.NewBox(sit.Orientation.Vertical, 4)
+        infoBox.SetHexpand(true)
+        infoBox.SetValign(sit.Align.Center)
+        const nameLbl = sit.NewLabel(displayName)
+        nameLbl.SetXalign(0)
+        nameLbl.AddCssClass("store-app-name")
+        nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+        infoBox.Append(nameLbl)
+        const idLbl = sit.NewLabel(appId)
+        idLbl.SetXalign(0)
+        idLbl.AddCssClass("store-app-summary")
+        infoBox.Append(idLbl)
+        hbox.Append(infoBox)
+        const btnBox = sit.NewBox(sit.Orientation.Horizontal, 8)
+        btnBox.SetValign(sit.Align.Center)
+        const openBtn = sit.NewButtonWithLabel(Tr("Open"))
+        openBtn.AddCssClass("flat")
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        discard openBtn.OnClicked(fn() void capture($owner, $appId2) {
+            owner.LaunchApp(appId2)
+        })
+        btnBox.Append(openBtn)
+        const removeBtn = sit.NewButtonWithLabel(Tr("Remove"))
+        removeBtn.AddCssClass("flat")
+        removeBtn.AddCssClass("destructive-action")
+        const owner2 = self.Clone()
+        const appId3 = strings.Copy(appId)
+        discard removeBtn.OnClicked(fn() void capture($owner2, removeBtn, $appId3, row) {
+            owner2.OnRemoveInstalledClicked(removeBtn, appId3, row)
+        })
+        btnBox.Append(removeBtn)
+        hbox.Append(btnBox)
+        row.SetChild(hbox)
+        return row
+    }
+
+    fn OnRemoveInstalledClicked(self, btn sit.Button, appId String, row sit.ListBoxRow) void {
+        if self.SxiInstalled().Has(appId) {
+            btn.SetSensitive(false)
+            const owner = self.Clone()
+            const appId2 = strings.Copy(appId)
+            fibers.Start(fn() void capture($owner, $appId2, row, btn) {
+                const outcome = owner.Sxi().Remove(appId2)
+                var failure Option<values.Fault> = .None
+                while true {
+                    const done = outcome else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard done
+                    row.SetVisible(false)
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Warn("Remove error: " + e.Message)
+                        btn.SetSensitive(true)
+                    }
+                    None: {}
+                }
+            })
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = DeskStart(PackageToolRemoveArgv(appId), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            row.SetVisible(false)
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Remove error: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn SetupUpdatesView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetUpdatesStatus(sit.NewLabel(Tr("Checking for updates…")))
+        self.UpdatesStatus().AddCssClass("dim-label")
+        self.UpdatesStatus().SetHalign(sit.Align.Center)
+        self.UpdatesStatus().SetValign(sit.Align.Center)
+        self.UpdatesStatus().SetVexpand(true)
+        outer.Append(self.UpdatesStatus())
+        self.SetUpdatesBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.UpdatesBox().SetMarginStart(24)
+        self.UpdatesBox().SetMarginEnd(24)
+        self.UpdatesBox().SetMarginTop(16)
+        self.UpdatesBox().SetMarginBottom(24)
+        self.SetUpdatesScroll(sit.NewScrolledWindow())
+        self.UpdatesScroll().SetChild(self.UpdatesBox())
+        self.UpdatesScroll().SetVexpand(true)
+        self.UpdatesScroll().SetVisible(false)
+        outer.Append(self.UpdatesScroll())
+        self.SetUpdatesDone(sinty.NewWelcomePage("", "", ""))
+        DeskMakeSection(self.UpdatesDone(), "dev.sinty.store")
+        self.UpdatesDone().SetTitle(Tr("Updates"))
+        self.UpdatesDone().SetSubtitle(Tr("All Apps Up to Date"))
+        const owner = self.Clone()
+        self.UpdatesDone().AddAction("emblem-synchronizing", Tr("Check Again"), "", fn() void capture($owner) {
+            owner.RefreshUpdatesAsync()
+        })
+        self.UpdatesDone().AddAction("user-bookmarks", Tr("Browse Featured"), "", fn() void {
+            DeskRunAction("show-featured")
+        })
+        self.UpdatesDone().AddAction("computer", Tr("Installed Apps"), "", fn() void {
+            DeskRunAction("show-installed")
+        })
+        self.UpdatesDone().Root.SetVexpand(true)
+        self.UpdatesDone().Root.SetVisible(false)
+        outer.Append(self.UpdatesDone().Root)
+        discard self.MainStack().AddNamed(outer, "updates")
+    }
+
+    fn RefreshUpdatesAsync(self) void {
+        self.UpdatesStatus().SetLabel(Tr("Checking for updates…"))
+        self.UpdatesStatus().SetVisible(true)
+        self.UpdatesScroll().SetVisible(false)
+        self.UpdatesDone().Root.SetVisible(false)
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.ReadUpdates()
+        })
+    }
+
+    fn LoadUpdateIdentity(self, appId String, nameLbl sit.Label, icon sit.Image) void {
+        const url = "https://flathub.org/api/v2/appstream/" + platform.UriEscape(appId, "", true)
+        const owner = self.Clone()
+        const url2 = strings.Copy(url)
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $url2, nameLbl, icon, $appId2) {
+            const outcome = owner.HttpSession().SendAndRead(appcore.NewHttpMessage("GET", url2), streams.NoCancellable())
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(bytes.Text()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return
+                const appObj = root.GetObject()
+                const name = owner.ObjStr(appObj, "name")
+                if name != "" {
+                    nameLbl.SetLabel(name)
+                }
+                const iconUrl = owner.ObjStr(appObj, "icon")
+                if iconUrl != "" {
+                    owner.LoadIconAsync(icon, iconUrl)
+                }
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Debug("Update details for " + appId2 + ": " + e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn SxiUpdateIds(self) cells.List<String> {
+        var ids = cells.Texts()
+        const table = self.SxiApps()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if SxiClientHasUpdate(entry) {
+                ids.Add(strings.Copy(key))
+            }
+        }
+        return ids.Copy()
+    }
+
+    fn SxiHeldIds(self) cells.List<String> {
+        var ids = cells.Texts()
+        const table = self.SxiApps()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if !entry.HasMember("installed") continue
+            var version Option<String> = .None
+            var result String = ""
+            const outcome = SxiClientNeedsSystem(entry, &result)
+            version = .Some(strings.Copy(result))
+            if outcome != "" {
+                ids.Add(strings.Copy(key))
+            }
+        }
+        return ids.Copy()
+    }
+
+    fn HeldUpdateGroup(self, held cells.List<String>) sit.WidgetRef {
+        const group = sit.NewBox(sit.Orientation.Vertical, 8)
+        group.SetMarginTop(24)
+        const title = sit.NewLabel(Tr("Waiting for a System Update"))
+        title.SetXalign(0)
+        title.AddCssClass("heading")
+        group.Append(title)
+        const note = sit.NewLabel(Tr("These updates require a newer Sinty OS."))
+        note.SetXalign(0)
+        note.SetWrap(true)
+        note.AddCssClass("dim-label")
+        group.Append(note)
+        const list = sit.NewListBox()
+        list.AddCssClass("boxed-list")
+        list.SetSelectionMode(sit.SelectionMode.None)
+        for appId in held.Items() {
+            const app = values.ValueOr<jsondoc.Object>(self.SxiApps().Get(appId), jsondoc.NoObject())
+            const info = self.SxiInfo(app)
+            var version Option<String> = .None
+            var result String = ""
+            const outcome = SxiClientNeedsSystem(app, &result)
+            version = .Some(strings.Copy(result))
+            const build = strings.Copy(outcome)
+            const row = sit.NewListBoxRow()
+            const hbox = sit.NewBox(sit.Orientation.Horizontal, 12)
+            hbox.SetMarginStart(12)
+            hbox.SetMarginEnd(12)
+            hbox.SetMarginTop(8)
+            hbox.SetMarginBottom(8)
+            const icon = sit.NewImageFromIconName("application-x-executable")
+            icon.SetPixelSize(48)
+            icon.AddCssClass("store-app-icon")
+            if !info.IconUrl().IsNone() {
+                self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+            }
+            hbox.Append(icon)
+            const text = sit.NewBox(sit.Orientation.Vertical, 2)
+            text.SetHexpand(true)
+            text.SetValign(sit.Align.Center)
+            const nameLbl = sit.NewLabel(info.Name())
+            nameLbl.SetXalign(0)
+            nameLbl.AddCssClass("store-app-name")
+            nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+            text.Append(nameLbl)
+            const why = sit.NewLabel(StoreAppHeldReason(cells.OrEmpty(version), build))
+            why.SetXalign(0)
+            why.SetWrap(true)
+            why.AddCssClass("dim-label")
+            text.Append(why)
+            hbox.Append(text)
+            hbox.Append(StoreAppSystemUpdateButton())
+            row.SetChild(hbox)
+            list.Append(row)
+        }
+        group.Append(list)
+        return group.AsWidget()
+    }
+
+    fn OnUpdatesChecked(self) bool {
+        const sxiUpdates = self.SxiUpdateIds()
+        const held = self.SxiHeldIds()
+        const total = self.PendingUpdateIds().Size() + sxiUpdates.Size()
+        UpdateBadgePublish(total)
+        if self.UpdateCheckerAutostart().QueryExists() {
+            self.WakeUpdateChecker()
+        }
+        self.UpdatesStatus().SetVisible(false)
+        self.ClearBox(self.UpdatesBox())
+        self.UpdateAllAction().SetEnabled(total > 0)
+        if total == 0 && held.Size() == 0 {
+            self.UpdatesScroll().SetVisible(false)
+            self.UpdatesDone().Root.SetVisible(true)
+            return false
+        }
+        self.UpdatesDone().Root.SetVisible(false)
+        if total == 0 {
+            self.UpdatesBox().Append(self.HeldUpdateGroup(held))
+            self.UpdatesScroll().SetVisible(true)
+            return false
+        }
+        const updateAllBtn = sit.NewButtonWithLabel(Tr("Update All"))
+        updateAllBtn.AddCssClass("suggested-action")
+        updateAllBtn.SetHalign(sit.Align.End)
+        updateAllBtn.SetMarginBottom(12)
+        const owner = self.Clone()
+        discard updateAllBtn.OnClicked(fn() void capture($owner) { discard owner.OnUpdateAllClicked() })
+        self.UpdatesBox().Append(updateAllBtn)
+        const list = sit.NewListBox()
+        list.AddCssClass("boxed-list")
+        list.SetSelectionMode(sit.SelectionMode.None)
+        for appId in self.PendingUpdateIds().Items() {
+            if cells.Strip(appId) == "" continue
+            const row = sit.NewListBoxRow()
+            const hbox = sit.NewBox(sit.Orientation.Horizontal, 12)
+            hbox.SetMarginStart(12)
+            hbox.SetMarginEnd(12)
+            hbox.SetMarginTop(8)
+            hbox.SetMarginBottom(8)
+            const updateInfo = StoreAppInstalledInfo(appId)
+            const icon = DeskEntryImage(cells.Or(updateInfo, ""), "application-x-executable")
+            icon.SetPixelSize(48)
+            icon.AddCssClass("store-app-icon")
+            hbox.Append(icon)
+            const nameLbl = sit.NewLabel(DeskEntryName(cells.OrEmpty(updateInfo)) if !updateInfo.IsNone() else strings.Copy(appId))
+            if updateInfo.IsNone() {
+                self.LoadUpdateIdentity(appId, nameLbl, icon)
+            }
+            nameLbl.SetXalign(0)
+            nameLbl.AddCssClass("store-app-name")
+            nameLbl.SetHexpand(true)
+            nameLbl.SetValign(sit.Align.Center)
+            nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+            hbox.Append(nameLbl)
+            const updateBtn = sit.NewButtonWithLabel(Tr("Update"))
+            updateBtn.AddCssClass("suggested-action")
+            updateBtn.AddCssClass("flat")
+            const owner2 = self.Clone()
+            const appId2 = strings.Copy(appId)
+            discard updateBtn.OnClicked(fn() void capture($owner2, updateBtn, $appId2) {
+                owner2.OnUpdateSingleClicked(updateBtn, appId2)
+            })
+            hbox.Append(updateBtn)
+            row.SetChild(hbox)
+            list.Append(row)
+        }
+        for appId2 in sxiUpdates.Items() {
+            const info = self.SxiInfo(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(appId2), jsondoc.NoObject()))
+            const row = sit.NewListBoxRow()
+            const hbox = sit.NewBox(sit.Orientation.Horizontal, 12)
+            hbox.SetMarginStart(12)
+            hbox.SetMarginEnd(12)
+            hbox.SetMarginTop(8)
+            hbox.SetMarginBottom(8)
+            const icon = sit.NewImageFromIconName("application-x-executable")
+            icon.SetPixelSize(48)
+            icon.AddCssClass("store-app-icon")
+            if !info.IconUrl().IsNone() {
+                self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+            }
+            hbox.Append(icon)
+            const nameLbl = sit.NewLabel(info.Name())
+            nameLbl.SetXalign(0)
+            nameLbl.AddCssClass("store-app-name")
+            nameLbl.SetHexpand(true)
+            nameLbl.SetValign(sit.Align.Center)
+            nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+            hbox.Append(nameLbl)
+            const updateBtn = sit.NewButtonWithLabel(Tr("Update"))
+            updateBtn.AddCssClass("suggested-action")
+            updateBtn.AddCssClass("flat")
+            const owner2 = self.Clone()
+            const appId22 = strings.Copy(appId2)
+            discard updateBtn.OnClicked(fn() void capture($owner2, $appId22, updateBtn) {
+                owner2.UpdateSxi(appId22, .Some(updateBtn))
+            })
+            hbox.Append(updateBtn)
+            row.SetChild(hbox)
+            list.Append(row)
+        }
+        self.UpdatesBox().Append(list)
+        if held.Size() > 0 {
+            self.UpdatesBox().Append(self.HeldUpdateGroup(held))
+        }
+        self.UpdatesScroll().SetVisible(true)
+        return false
+    }
+
+    fn OnUpdateAllClicked(self) void {
+        var asking = cells.Texts()
+        for appId in self.PendingUpdateIds().Items() {
+            const permissions = PackageToolRequestedPermissions(appId)
+            if !permissions.IsNone() {
+                asking.Add(appId + ": " + cells.OrEmpty(permissions))
+            }
+        }
+        if asking.Size() == 0 {
+            self.UpdateAll(false)
+            return
+        }
+        const dialog = sinty.NewConfirmDialog(self.Clone(), Tr("Allow New Permissions?"), "", Tr("These updates request new permissions:") + "\n\n" + cells.Join("\n", asking), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
+        dialog.SetSecondary(Tr("Update the Others"), sinty.ConfirmActionStyle.Default)
+        const owner = self.Clone()
+        discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner) {
+            if r.Same(sinty.ConfirmResponse.Primary) {
+                owner.UpdateAll(true)
+            } else {
+                if r.Same(sinty.ConfirmResponse.Secondary) {
+                    owner.UpdateAll(false)
+                }
+            }
+        })
+        dialog.Present()
+    }
+
+    fn UpdateAll(self, approve bool) void {
+        for useCpak in PackageToolUpdateAllTools().Items() {
+            self.RunUpdate(PackageToolUpdateAllArgv(useCpak, approve))
+        }
+        for appId in self.SxiUpdateIds().Items() {
+            self.UpdateSxi(appId, .None)
+        }
+    }
+
+    fn UpdateSxi(self, appId String, btn Option<sit.Button>) void {
+        if !btn.IsNone() {
+            values.Must(btn).SetLabel(Tr("Updating…"))
+            values.Must(btn).SetSensitive(false)
+            self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
+            self.Sxi().Follow(appId, values.Must(btn))
+        }
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $appId2) {
+            const outcome = owner.Sxi().Install(appId2)
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner.OnSxiFinished(appId2, e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn RunUpdate(self, argv cells.List<String>) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(0)
+            launcher.SetNice(19)
+            const got = launcher.Spawnv(argv) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const proc = got.Clone()
+            const proc2 = proc.Clone()
+            const owner = self.Clone()
+            fibers.Start(fn() void capture($proc2, $owner) {
+                const outcome = proc2.Wait(streams.NoCancellable())
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got2 = outcome else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    discard got2
+                    break
+                }
+                match failure2 {
+                    Some(e): {
+                        values.Warn("Update error: " + e.Message)
+                    }
+                    None: {}
+                }
+                owner.RefreshUpdatesAsync()
+            })
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Update error: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn OnUpdateSingleClicked(self, btn sit.Button, appId String) void {
+        const permissions = PackageToolRequestedPermissions(appId)
+        if permissions.IsNone() {
+            self.UpdateSingle(appId, btn)
+            return
+        }
+        const dialog = sinty.NewConfirmDialog(self.Clone(), Tr("Allow New Permissions?"), "", i18n.Fill2(Tr("This %s update requests new permissions: %s"), appId, cells.OrEmpty(permissions)), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, $appId2, btn) {
+            if r.Same(sinty.ConfirmResponse.Primary) {
+                owner.UpdateSingle(appId2, btn)
+            }
+        })
+        dialog.Present()
+    }
+
+    fn UpdateSingle(self, appId String, btn sit.Button) void {
+        self.RunUpdate(PackageToolUpdateArgv(appId))
+        btn.SetLabel(Tr("Updating…"))
+        btn.SetSensitive(false)
+    }
+
+    fn SetupDetailView(self) void {
+        self.SetDetailBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.DetailBox().SetMarginStart(32)
+        self.DetailBox().SetMarginEnd(32)
+        self.DetailBox().SetMarginTop(32)
+        self.DetailBox().SetMarginBottom(32)
+        self.SetInstallLogExpander(sit.NewExpander("Show Installation Logs"))
+        self.InstallLogExpander().SetVisible(false)
+        self.InstallLogExpander().SetMarginTop(16)
+        self.SetInstallLogText(sit.NewTextView())
+        self.InstallLogText().SetEditable(false)
+        self.InstallLogText().SetCursorVisible(false)
+        self.InstallLogText().AddCssClass("monospace")
+        self.InstallLogText().SetSizeRequest(-1, 100)
+        const logScroll = sit.NewScrolledWindow()
+        logScroll.SetChild(self.InstallLogText())
+        logScroll.SetSizeRequest(-1, 100)
+        logScroll.SetPropagateNaturalHeight(true)
+        self.InstallLogExpander().SetChild(logScroll)
+        self.SetDetailScroll(sit.NewScrolledWindow())
+        self.DetailScroll().SetChild(self.DetailBox())
+        discard self.MainStack().AddNamed(self.DetailScroll(), "detail")
+    }
+
+    fn ShowAppDetail(self, appId String) void {
+        self.SetCurrentDetailAppId(strings.Copy(appId))
+        self.MainStack().SetVisibleChildName("detail")
+        self.BackButton().SetVisible(true)
+        self.ClearBox(self.DetailBox())
+        if strings.StartsWith(appId, WebCatalogIdPrefix()) {
+            const entry = self.WebCatalog().Find(appId)
+            if !entry.IsNull() {
+                self.DetailBox().Append(self.MakeSectionLabel(entry.Name()))
+                self.DetailBox().Append(self.MakeWebCard(entry))
+                return
+            }
+        }
+        if self.SxiApps().Has(appId) {
+            self.PopulateDetail(self.SxiInfo(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(appId), jsondoc.NoObject())))
+            return
+        }
+        if self.SourceApps().Has(appId) {
+            const info = values.ValueOr<AppInfo>(self.SourceApps().Get(appId), NoAppInfo())
+            info.SetIsInstalled(self.IsAppInstalled(appId))
+            self.PopulateDetail(info)
+            return
+        }
+        const sp = self.MakeSpinner()
+        sp.SetMarginTop(80)
+        self.DetailBox().Append(sp)
+        const url = "https://flathub.org/api/v2/appstream/" + platform.UriEscape(appId, "", true)
+        const msg = appcore.NewHttpMessage("GET", url)
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        fibers.Start(fn() void capture($owner, $msg2) {
+            owner.OnDetailResponse(msg2)
+        })
+    }
+
+    fn OnDetailResponse(self, msg appcore.HttpMessage) void {
+        var answer = values.NoOctets()
+        var broken = values.NoFault()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.HttpSession().SendAndRead(msg, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            answer = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                broken = e.Clone()
+            }
+            None: {}
+        }
+        var failure2 Option<values.Fault> = .None
+        while true {
+            if !broken.IsNull() {
+                failure2 = .Some(broken.Clone())
+                break
+            }
+            const bytes = answer.Clone()
+            const jsonStr = bytes.Text()
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromData(jsonStr) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const root = parser.GetRoot()
+            if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object {
+                self.ShowDetailError(Tr("No details from Flathub."))
+                return
+            }
+            const appObj = root.GetObject()
+            const info = NewAppInfo()
+            info.SetAppId(self.ObjStr(appObj, "id"))
+            if info.AppId() == "" {
+                info.SetAppId(self.CurrentDetailAppId())
+            }
+            info.SetName(self.ObjStr(appObj, "name"))
+            if info.Name() == "" {
+                info.SetName(info.AppId())
+            }
+            info.SetSummary(self.ObjStr(appObj, "summary"))
+            info.SetDescription(.Some(self.ObjStr(appObj, "description")))
+            info.SetDeveloper(self.ObjStr(appObj, "developer_name"))
+            info.SetVersionStr(.Some(appObj.GetStringMember("currentReleaseVersion")) if appObj.HasMember("currentReleaseVersion") else .None)
+            info.SetIconUrl(.Some(appObj.GetStringMember("icon")) if appObj.HasMember("icon") else .None)
+            info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
+            if appObj.HasMember("screenshots") {
+                const shots = appObj.GetArrayMember("screenshots")
+                const urls = cells.Texts()
+                const owner2 = self.Clone()
+                const urls2 = urls.Clone()
+                shots.ForeachElement(fn(arr jsondoc.Array, i u32, node jsondoc.Node) void capture($owner2, $urls2) {
+                    if node.GetNodeType() != jsondoc.NodeType.Object return
+                    const shot = node.GetObject()
+                    if !shot.HasMember("sizes") return
+                    const sizes = shot.GetArrayMember("sizes")
+                    const best = values.NewVar<Option<String>>(.None, fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+                    const bestW = values.NewIntVar(0)
+                    const owner = owner2.Clone()
+                    const best2 = best.Clone()
+                    const bestW2 = bestW.Clone()
+                    sizes.ForeachElement(fn(sarr jsondoc.Array, j u32, snode jsondoc.Node) void capture($owner, $best2, $bestW2) {
+                        if snode.GetNodeType() != jsondoc.NodeType.Object return
+                        const sz = snode.GetObject()
+                        const w = numeric.ParseInt(owner.ObjStr(sz, "width"))
+                        const src = owner.ObjStr(sz, "src")
+                        if src == "" return
+                        if w >= 400 && (best2.Get().IsNone() || values.AbsI32(w - 624) < values.AbsI32(bestW2.Get() - 624)) {
+                            best2.Set(.Some(strings.Copy(src)))
+                            bestW2.Set(w)
+                        }
+                    })
+                    if !best.Get().IsNone() {
+                        urls2.Add(cells.OrEmpty(best.Get()))
+                    }
+                })
+                info.SetScreenshotUrls(urls.Clone())
+            }
+            self.PopulateDetail(info)
+            break
+        }
+        match failure2 {
+            Some(e): {
+                values.Warn("Detail error: " + e.Message)
+                self.ShowDetailError(e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ShowDetailError(self, message String) void {
+        self.ClearBox(self.DetailBox())
+        const page = sinty.NewStatusPage("", "", "")
+        page.Root.SetVexpand(true)
+        page.SetIconName("network-error")
+        page.SetTitle(Tr("Could Not Load App Details"))
+        page.SetDescription(message)
+        const retry = sit.NewButtonWithLabel(Tr("Try Again"))
+        retry.SetHalign(sit.Align.Center)
+        retry.AddCssClass("pill")
+        retry.AddCssClass("suggested-action")
+        const owner = self.Clone()
+        discard retry.OnClicked(fn() void capture($owner) {
+            owner.ShowAppDetail(owner.CurrentDetailAppId())
+        })
+        page.SetChild(.Some(retry.AsWidget()))
+        self.DetailBox().Append(page.Root)
+    }
+
+    fn PopulateDetail(self, info AppInfo) void {
+        self.ClearBox(self.DetailBox())
+        const header = sit.NewBox(sit.Orientation.Horizontal, 24)
+        header.SetMarginBottom(24)
+        const icon = sit.NewImageFromIconName("application-x-executable")
+        icon.SetPixelSize(128)
+        icon.AddCssClass("store-app-icon")
+        icon.SetValign(sit.Align.Start)
+        header.Append(icon)
+        const meta = sit.NewBox(sit.Orientation.Vertical, 8)
+        meta.SetHexpand(true)
+        meta.SetValign(sit.Align.Center)
+        const nameLbl = sit.NewLabel(info.Name())
+        nameLbl.AddCssClass("title-1")
+        nameLbl.SetXalign(0)
+        meta.Append(nameLbl)
+        if info.Official() {
+            meta.Append(self.MakeOfficialBadge())
+        }
+        if info.Developer() != "" {
+            const devLbl = sit.NewLabel(info.Developer())
+            devLbl.AddCssClass("dim-label")
+            devLbl.SetXalign(0)
+            meta.Append(devLbl)
+        }
+        if info.Summary() != "" {
+            const sumLbl = sit.NewLabel(self.StripHtml(info.Summary()))
+            sumLbl.SetXalign(0)
+            sumLbl.SetWrap(true)
+            sumLbl.SetMaxWidthChars(60)
+            meta.Append(sumLbl)
+        }
+        const actionBox = sit.NewBox(sit.Orientation.Horizontal, 8)
+        actionBox.SetMarginTop(8)
+        const sxiApp = values.ValueOr<jsondoc.Object>(self.SxiApps().Get(info.AppId()), jsondoc.NoObject()) if info.Source() == "sxi" && self.SxiApps().Has(info.AppId()) else jsondoc.NoObject()
+        var heldVersion Option<String> = .Some("")
+        var chosen String = ""
+        if !sxiApp.IsNull() {
+            var result String = ""
+            const outcome = SxiClientNeedsSystem(sxiApp, &result)
+            heldVersion = .Some(strings.Copy(result))
+            chosen = strings.Copy(outcome)
+        } else {
+            chosen = ""
+        }
+        const heldBuild = strings.Copy(chosen)
+        if heldBuild != "" {
+            const heldLbl = sit.NewLabel(StoreAppHeldReason(cells.OrEmpty(heldVersion), heldBuild))
+            heldLbl.SetXalign(0)
+            heldLbl.SetWrap(true)
+            heldLbl.AddCssClass("dim-label")
+            meta.Append(heldLbl)
+        }
+        if info.IsInstalled() {
+            if info.Source() == "sxi" && self.SxiApps().Has(info.AppId()) && SxiClientHasUpdate(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(info.AppId()), jsondoc.NoObject())) {
+                const sxiUpdateBtn = sit.NewButtonWithLabel(Tr("Update"))
+                sxiUpdateBtn.AddCssClass("suggested-action")
+                const sxiId = info.AppId()
+                const owner = self.Clone()
+                const sxiId2 = strings.Copy(sxiId)
+                discard sxiUpdateBtn.OnClicked(fn() void capture($owner, $sxiId2, sxiUpdateBtn) {
+                    owner.UpdateSxi(sxiId2, .Some(sxiUpdateBtn))
+                })
+                actionBox.Append(sxiUpdateBtn)
+            }
+            const openBtn = sit.NewButtonWithLabel(Tr("Open"))
+            openBtn.AddCssClass("suggested-action")
+            const owner = self.Clone()
+            const info2 = info.Clone()
+            discard openBtn.OnClicked(fn() void capture($owner, $info2) {
+                owner.LaunchApp(info2.AppId())
+            })
+            actionBox.Append(openBtn)
+            const removeBtn = sit.NewButtonWithLabel(Tr("Remove"))
+            removeBtn.AddCssClass("destructive-action")
+            const owner2 = self.Clone()
+            const info3 = info.Clone()
+            discard removeBtn.OnClicked(fn() void capture($owner2, removeBtn, $info3) {
+                owner2.OnDetailRemoveClicked(removeBtn, info3.AppId())
+            })
+            actionBox.Append(removeBtn)
+        } else {
+            if !sxiApp.IsNull() && !SxiClientInstallable(sxiApp) {
+                const systemBtn = StoreAppSystemUpdateButton()
+                systemBtn.RemoveCssClass("flat")
+                systemBtn.AddCssClass("suggested-action")
+                actionBox.Append(systemBtn)
+            } else {
+                const installBtn = sit.NewButtonWithLabel(Tr("Get"))
+                installBtn.AddCssClass("suggested-action")
+                const owner = self.Clone()
+                const info2 = info.Clone()
+                discard installBtn.OnClicked(fn() void capture($owner, installBtn, $info2) {
+                    owner.OnDetailInstallClicked(installBtn, info2.AppId())
+                })
+                actionBox.Append(installBtn)
+            }
+        }
+        if info.IsInstalled() && heldBuild != "" {
+            actionBox.Append(StoreAppSystemUpdateButton())
+        }
+        meta.Append(actionBox)
+        const firstAction = actionBox.GetFirstChild()
+        if !firstAction.IsNone() && self.MainWindow().base().FormFactor() == sinty.FormFactorKind.Tv {
+            discard sit.AddIdle(200, fn() bool capture(firstAction) {
+                discard values.Must(firstAction).GrabFocus()
+                return false
+            })
+        }
+        const ratingBox = sit.NewBox(sit.Orientation.Horizontal, 4)
+        ratingBox.SetMarginTop(8)
+        ratingBox.SetVisible(false)
+        meta.Append(ratingBox)
+        if !info.VersionStr().IsNone() {
+            const verLbl = sit.NewLabel(Tr("Version ") + cells.OrEmpty(info.VersionStr()))
+            verLbl.AddCssClass("dim-label")
+            verLbl.AddCssClass("caption")
+            verLbl.SetXalign(0)
+            meta.Append(verLbl)
+        }
+        header.Append(meta)
+        self.DetailBox().Append(header)
+        self.InstallLogExpander().SetVisible(false)
+        self.DetailBox().Append(self.InstallLogExpander())
+        const sep = sit.NewSeparator(sit.Orientation.Horizontal)
+        sep.SetMarginBottom(16)
+        self.DetailBox().Append(sep)
+        if info.ScreenshotUrls().Size() > 0 {
+            const carousel = sinty.NewScreenshotCarousel(info.ScreenshotUrls())
+            carousel.Root.SetMarginBottom(20)
+            self.DetailBox().Append(carousel.Root)
+            self.LoadScreenshotsAsync(info.AppId(), info.ScreenshotUrls(), carousel)
+        }
+        if !info.Description().IsNone() && !cells.IsText(info.Description(), "") {
+            const descLbl = sit.NewLabel(self.StripHtml(cells.OrEmpty(info.Description())))
+            descLbl.SetXalign(0)
+            descLbl.SetWrap(true)
+            descLbl.SetSelectable(self.MainWindow().base().FormFactor() != sinty.FormFactorKind.Tv)
+            descLbl.SetUseMarkup(false)
+            self.DetailBox().Append(descLbl)
+        }
+        if !info.IconUrl().IsNone() {
+            self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+        }
+        if info.Source() == "sxi" || info.Source() == "source" return
+        const permBox = sit.NewBox(sit.Orientation.Vertical, 8)
+        permBox.SetMarginTop(24)
+        self.DetailBox().Append(permBox)
+        self.LoadPermissionsAsync(info.AppId(), permBox)
+        self.LoadOdrsData(info.AppId(), ratingBox, self.DetailBox())
+    }
+
+    fn LoadPermissionsAsync(self, appId String, targetBox sit.Box) void {
+        const url = "https://flathub.org/api/v2/summary/" + appId
+        const msg = appcore.NewHttpMessage("GET", url)
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $msg2, $appId2, targetBox) {
+            const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
+            if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                if bytes.IsNull() || bytes.Size() == 0 return
+                const jsonStr = bytes.Text()
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(jsonStr) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return
+                const obj2 = root.GetObject()
+                if !obj2.HasMember("metadata") return
+                const meta = obj2.GetObjectMember("metadata")
+                if !meta.HasMember("permissions") return
+                const permsObj = meta.GetObjectMember("permissions")
+                const title = sit.NewLabel(Tr("Permissions"))
+                title.AddCssClass("title-4")
+                title.SetXalign(0)
+                title.SetMarginTop(24)
+                title.SetMarginBottom(8)
+                targetBox.Append(title)
+                const grid = sit.NewGrid()
+                grid.SetColumnSpacing(12)
+                grid.SetRowSpacing(8)
+                const row = values.NewIntVar(0)
+                if permsObj.HasMember("shared") {
+                    const shared = permsObj.GetArrayMember("shared")
+                    const row2 = row.Clone()
+                    shared.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture(grid, $row2) {
+                        var icon Option<String> = .None
+                        var label Option<String> = .None
+                        const val = node.GetString()
+                        if cells.IsText(val, "network") {
+                            icon = .Some("network-transmit-receive-symbolic")
+                            label = .Some("Full Network Access")
+                        } else {
+                            if cells.IsText(val, "ipc") {
+                                icon = .Some("system-run-symbolic")
+                                label = .Some("Inter-process Communication")
+                            }
+                        }
+                        if !icon.IsNone() {
+                            const pIcon = sit.NewImageFromIconName(cells.OrEmpty(icon))
+                            pIcon.SetPixelSize(16)
+                            pIcon.AddCssClass("dim-label")
+                            grid.Attach(pIcon, 0, row2.Get(), 1, 1)
+                            const pLbl = sit.NewLabel(cells.OrEmpty(label))
+                            pLbl.SetXalign(0)
+                            pLbl.AddCssClass("caption")
+                            grid.Attach(pLbl, 1, row2.Get(), 1, 1)
+                            row2.Set(row2.Get() + 1)
+                        }
+                    })
+                }
+                if permsObj.HasMember("sockets") {
+                    const sockets = permsObj.GetArrayMember("sockets")
+                    const row2 = row.Clone()
+                    sockets.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture(grid, $row2) {
+                        var icon Option<String> = .None
+                        var label Option<String> = .None
+                        const val = node.GetString()
+                        if cells.IsText(val, "wayland") || cells.IsText(val, "x11") {
+                            icon = .Some("video-display-symbolic")
+                            label = .Some("Display Access")
+                        } else {
+                            if cells.IsText(val, "pulseaudio") {
+                                icon = .Some("audio-volume-high-symbolic")
+                                label = .Some("Audio System Access")
+                            }
+                        }
+                        if !icon.IsNone() {
+                            const pIcon = sit.NewImageFromIconName(cells.OrEmpty(icon))
+                            pIcon.SetPixelSize(16)
+                            pIcon.AddCssClass("dim-label")
+                            grid.Attach(pIcon, 0, row2.Get(), 1, 1)
+                            const pLbl = sit.NewLabel(cells.OrEmpty(label))
+                            pLbl.SetXalign(0)
+                            pLbl.AddCssClass("caption")
+                            grid.Attach(pLbl, 1, row2.Get(), 1, 1)
+                            row2.Set(row2.Get() + 1)
+                        }
+                    })
+                }
+                if permsObj.HasMember("devices") {
+                    const devices = permsObj.GetArrayMember("devices")
+                    const row2 = row.Clone()
+                    devices.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture(grid, $row2) {
+                        if cells.IsText(node.GetString(), "all") {
+                            const pIcon = sit.NewImageFromIconName("input-mouse-symbolic")
+                            pIcon.SetPixelSize(16)
+                            pIcon.AddCssClass("dim-label")
+                            grid.Attach(pIcon, 0, row2.Get(), 1, 1)
+                            const pLbl = sit.NewLabel(Tr("All Hardware Devices"))
+                            pLbl.SetXalign(0)
+                            pLbl.AddCssClass("caption")
+                            grid.Attach(pLbl, 1, row2.Get(), 1, 1)
+                            row2.Set(row2.Get() + 1)
+                        }
+                    })
+                }
+                if permsObj.HasMember("filesystems") {
+                    const fs = permsObj.GetArrayMember("filesystems")
+                    const home = values.NewFlagVar(false)
+                    const downloads = values.NewFlagVar(false)
+                    const home2 = home.Clone()
+                    const downloads2 = downloads.Clone()
+                    fs.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($home2, $downloads2) {
+                        const val = node.GetString()
+                        if cells.IsText(val, "home") {
+                            home2.Set(true)
+                        }
+                        if cells.IsText(val, "xdg-download") {
+                            downloads2.Set(true)
+                        }
+                    })
+                    if home.Get() {
+                        const pIcon = sit.NewImageFromIconName("folder-home-symbolic")
+                        pIcon.SetPixelSize(16)
+                        pIcon.AddCssClass("dim-label")
+                        grid.Attach(pIcon, 0, row.Get(), 1, 1)
+                        const pLbl = sit.NewLabel(Tr("Access to Home Files"))
+                        pLbl.SetXalign(0)
+                        pLbl.AddCssClass("caption")
+                        grid.Attach(pLbl, 1, row.Get(), 1, 1)
+                        row.Set(row.Get() + 1)
+                    } else {
+                        if downloads.Get() {
+                            const pIcon = sit.NewImageFromIconName("folder-download-symbolic")
+                            pIcon.SetPixelSize(16)
+                            pIcon.AddCssClass("dim-label")
+                            grid.Attach(pIcon, 0, row.Get(), 1, 1)
+                            const pLbl = sit.NewLabel(Tr("Access to Downloads"))
+                            pLbl.SetXalign(0)
+                            pLbl.AddCssClass("caption")
+                            grid.Attach(pLbl, 1, row.Get(), 1, 1)
+                            row.Set(row.Get() + 1)
+                        }
+                    }
+                }
+                if row.Get() > 0 {
+                    targetBox.Append(grid)
+                } else {
+                    targetBox.Remove(title)
+                }
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Perms error: " + e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn LoadOdrsData(self, appId String, ratingBox sit.Box, targetBox sit.Box) void {
+        const cleanId = values.NewTextVar(strings.Copy(appId))
+        if strings.EndsWith(cleanId.Get(), ".desktop") {
+            cleanId.Set(values.Replaced(cleanId.Get(), ".desktop", ""))
+        }
+        const ratingsUrl = "https://odrs.gnome.org/1.0/reviews/api/ratings/" + cleanId.Get()
+        const ratingsMsg = appcore.NewHttpMessage("GET", ratingsUrl)
+        const owner2 = self.Clone()
+        const ratingsMsg2 = ratingsMsg.Clone()
+        const appId2 = strings.Copy(appId)
+        const cleanId2 = cleanId.Clone()
+        fibers.Start(fn() void capture($owner2, $ratingsMsg2, $appId2, $cleanId2, ratingBox) {
+            const outcome = owner2.HttpSession().SendAndRead(ratingsMsg2, streams.NoCancellable())
+            if !strings.Equal(owner2.CurrentDetailAppId(), appId2) return
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                if bytes.IsNull() || bytes.Size() == 0 {
+                    values.Warn("ODRS ratings: Empty response for " + cleanId2.Get())
+                    return
+                }
+                const jsonStr = bytes.Text()
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(jsonStr) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return
+                const obj2 = root.GetObject()
+                const total i64 = obj2.GetIntMember("total") if obj2.HasMember("total") else 0
+                if total == 0 {
+                    values.Warn("ODRS ratings: Total is 0 for " + cleanId2.Get())
+                    return
+                }
+                var average = 0.0
+                if obj2.HasMember("star5") {
+                    average = average + values.RealOfI64(i64.From(5) * obj2.GetIntMember("star5"))
+                }
+                if obj2.HasMember("star4") {
+                    average = average + values.RealOfI64(i64.From(4) * obj2.GetIntMember("star4"))
+                }
+                if obj2.HasMember("star3") {
+                    average = average + values.RealOfI64(i64.From(3) * obj2.GetIntMember("star3"))
+                }
+                if obj2.HasMember("star2") {
+                    average = average + values.RealOfI64(i64.From(2) * obj2.GetIntMember("star2"))
+                }
+                if obj2.HasMember("star1") {
+                    average = average + values.RealOfI64(i64.From(1) * obj2.GetIntMember("star1"))
+                }
+                average = average / values.RealOfI64(total)
+                owner2.ClearBox(ratingBox)
+                var s = 0
+                while s < values.IntOfF64(numeric.Round(average)) {
+                    const star = sit.NewLabel("★")
+                    star.AddCssClass("accent-label")
+                    ratingBox.Append(star)
+                    s += 1
+                }
+                const scoreBtn = sit.NewButtonWithLabel(i18n.Fill2(Tr("%.1f (%lld ratings)"), values.Fixed(average, 1), format.I64(total)))
+                scoreBtn.AddCssClass("flat")
+                scoreBtn.AddCssClass("caption")
+                const owner = owner2.Clone()
+                discard scoreBtn.OnClicked(fn() void capture($owner) {
+                    const adj = owner.DetailScroll().GetVadjustment()
+                    adj.SetValue(adj.GetUpper())
+                })
+                ratingBox.Append(scoreBtn)
+                ratingBox.SetVisible(true)
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Ratings error for " + cleanId2.Get() + ": " + e.Message)
+                }
+                None: {}
+            }
+        })
+        const url = "https://odrs.gnome.org/1.0/reviews/api/fetch"
+        const msg = appcore.NewHttpMessage("POST", url)
+        const body = "{\"app_id\":\"" + cleanId.Get() + "\",\"locale\":\"en_US\",\"distro\":\"SingularityOS\",\"user_hash\":\"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\"limit\":10,\"version\":\"0\",\"karma\":0}"
+        msg.SetRequestBodyFromBytes("application/json", values.OctetsOfText(body))
+        const owner4 = self.Clone()
+        const msg2 = msg.Clone()
+        const appId3 = strings.Copy(appId)
+        const cleanId3 = cleanId.Clone()
+        fibers.Start(fn() void capture($owner4, $msg2, $appId3, $cleanId3, targetBox) {
+            const outcome = owner4.HttpSession().SendAndRead(msg2, streams.NoCancellable())
+            if !strings.Equal(owner4.CurrentDetailAppId(), appId3) return
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                if bytes.IsNull() || bytes.Size() == 0 return
+                const jsonStr = bytes.Text()
+                const parser = jsondoc.NewParser()
+                const got2 = parser.LoadFromData(jsonStr) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const root = parser.GetRoot()
+                if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array {
+                    values.Warn("ODRS fetch for " + cleanId3.Get() + " returned non-array: " + jsonStr)
+                    return
+                }
+                const arr = root.GetArray()
+                if arr.GetLength() == 0 {
+                    values.Warn("No reviews found for " + cleanId3.Get())
+                    return
+                }
+                const reviewsSep = sit.NewSeparator(sit.Orientation.Horizontal)
+                reviewsSep.SetMarginTop(24)
+                reviewsSep.SetMarginBottom(12)
+                targetBox.Append(reviewsSep)
+                const reviewsLbl = sit.NewLabel(Tr("Reviews"))
+                reviewsLbl.AddCssClass("title-4")
+                reviewsLbl.SetXalign(0)
+                reviewsLbl.SetMarginBottom(12)
+                targetBox.Append(reviewsLbl)
+                const owner3 = owner4.Clone()
+                arr.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($owner3, targetBox) {
+                    const obj2 = node.GetObject()
+                    if obj2.IsNull() return
+                    const reviewer = obj2.GetStringMember("user_display") if obj2.HasMember("user_display") else "Anonymous"
+                    const summary = obj2.GetStringMember("summary") if obj2.HasMember("summary") else ""
+                    const description = obj2.GetStringMember("description") if obj2.HasMember("description") else ""
+                    const rating i64 = obj2.GetIntMember("rating") if obj2.HasMember("rating") else 0
+                    const reviewBox = sit.NewBox(sit.Orientation.Vertical, 6)
+                    reviewBox.AddCssClass("store-review-card")
+                    reviewBox.SetMarginBottom(12)
+                    const headerRow = sit.NewBox(sit.Orientation.Horizontal, 8)
+                    const reviewerLbl = sit.NewLabel(reviewer)
+                    reviewerLbl.AddCssClass("bold")
+                    reviewerLbl.SetXalign(0)
+                    reviewerLbl.SetHexpand(true)
+                    headerRow.Append(reviewerLbl)
+                    const stars = values.IntOfF64(numeric.Round(values.RealOfI64(rating) / 20.0))
+                    const starsStr = cells.NewWriter()
+                    var s = 0
+                    while s < numeric.ClampInt(stars, 0, 5) {
+                        starsStr.Append("★")
+                        s += 1
+                    }
+                    const starsLbl = sit.NewLabel(starsStr.Text())
+                    starsLbl.AddCssClass("accent-label")
+                    headerRow.Append(starsLbl)
+                    reviewBox.Append(headerRow)
+                    if summary != "" {
+                        const sum = sit.NewLabel(summary)
+                        sum.SetXalign(0)
+                        sum.AddCssClass("bold")
+                        reviewBox.Append(sum)
+                    }
+                    if description != "" {
+                        const desc = sit.NewLabel(owner3.StripHtml(description))
+                        desc.SetXalign(0)
+                        desc.SetWrap(true)
+                        desc.AddCssClass("dim-label")
+                        reviewBox.Append(desc)
+                    }
+                    targetBox.Append(reviewBox)
+                })
+                break
+            }
+        })
+    }
+
+    fn OnDetailRemoveClicked(self, btn sit.Button, appId String) void {
+        btn.SetLabel(Tr("Removing…"))
+        btn.SetSensitive(false)
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $appId2, btn) {
+            owner.RemoveApp(appId2, btn)
+        })
+    }
+
+    fn RemoveApp(self, appId String, btn sit.Button) void {
+        if self.SxiInstalled().Has(appId) {
+            var failure Option<values.Fault> = .None
+            while true {
+                self.Sxi().Follow(appId, btn.AsWidget())
+                const done = self.Sxi().Remove(appId) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                btn.SetLabel(Tr("Removed"))
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Remove error: " + e.Message)
+                    btn.SetLabel(Tr("Remove"))
+                    btn.SetSensitive(true)
+                }
+                None: {}
+            }
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(8 | 32)
+            launcher.SetNice(19)
+            const got = launcher.Spawnv(PackageToolRemoveArgv(appId)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const proc = got.Clone()
+            const work = sinty.BackgroundWorkForProcess(numeric.ParseInt(cells.OrEmpty(proc.Identifier())))
+            work.Follow(btn)
+            const got2 = proc.Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            work.Finish()
+            if proc.Successful() {
+                btn.SetLabel(Tr("Removed"))
+            } else {
+                btn.SetLabel(Tr("Remove"))
+                btn.SetSensitive(true)
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Remove error: " + e.Message)
+                btn.SetLabel(Tr("Remove"))
+                btn.SetSensitive(true)
+            }
+            None: {}
+        }
+        self.RefreshInstalledAsync()
+    }
+
+    fn OnDetailInstallClicked(self, btn sit.Button, appId String) void {
+        if DeskTag(btn.AsWidget(), "store-installed") != "" {
+            self.LaunchApp(appId)
+        } else {
+            self.InstallApp(appId, .Some(btn))
+        }
+    }
+
+    fn LoadScreenshotsAsync(self, appId String, urls cells.List<String>, carousel sinty.ScreenshotCarousel) void {
+        for i in range(0, urls.Size(), 1) {
+            const idx = i
+            const url = urls.At(i)
+            const msg = appcore.NewHttpMessage("GET", url)
+            const owner = self.Clone()
+            const msg2 = msg.Clone()
+            const appId2 = strings.Copy(appId)
+            fibers.Start(fn() void capture($owner, $msg2, $appId2, carousel, idx) {
+                const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
+                if !strings.Equal(owner.CurrentDetailAppId(), appId2) return
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = outcome else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const bytes = got.Clone()
+                    const got2 = ScreenshotTextureFromBytes(bytes) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    carousel.SetImage(idx, got2)
+                    break
+                }
+            })
+        }
+    }
+
+    fn LoadIconAsync(self, image sit.Image, iconUrl String) void {
+        DeskSetTag(image.AsWidget(), "icon-url", iconUrl)
+        if strings.StartsWith(iconUrl, "/") {
+            const iconUrl2 = strings.Copy(iconUrl)
+            fibers.Start(fn() void capture($iconUrl2, image) {
+                unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:2320", "call GLib.File.load_bytes_async on GLib.File")
+                var failure Option<values.Fault> = .None
+                while true {
+                    const bytes =
+                    const stored = DeskTag(image.AsWidget(), "icon-url")
+                    if strings.Equal(stored, iconUrl2) {
+                        const got = IconPaintableFromBytes(bytes, image.GetPixelSize() if image.GetPixelSize() > 0 else 64) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        image.SetFromPaintable(got)
+                    }
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        values.Debug("Icon " + iconUrl2 + ": " + e.Message)
+                    }
+                    None: {}
+                }
+            })
+            return
+        }
+        const msg = appcore.NewHttpMessage("GET", iconUrl)
+        const owner = self.Clone()
+        const msg2 = msg.Clone()
+        const iconUrl2 = strings.Copy(iconUrl)
+        fibers.Start(fn() void capture($owner, $msg2, image, $iconUrl2) {
+            const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const bytes = got.Clone()
+                const sz = image.GetPixelSize() if image.GetPixelSize() > 0 else 64
+                const got2 = IconPaintableFromBytes(bytes, sz) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const icon = got2
+                const stored = DeskTag(image.AsWidget(), "icon-url")
+                if strings.Equal(stored, iconUrl2) {
+                    image.SetFromPaintable(icon)
+                }
+                break
+            }
+        })
+    }
+
+    fn MakeSpinner(self) sit.Spinner {
+        const s = sit.NewSpinner()
+        s.SetSpinning(true)
+        s.SetHalign(sit.Align.Center)
+        s.SetValign(sit.Align.Center)
+        s.SetVexpand(true)
+        s.SetSizeRequest(48, 48)
+        return s
+    }
+
+    fn MakeSectionLabel(self, text String) sit.Label {
+        const lbl = sit.NewLabel(text)
+        lbl.AddCssClass("store-section-title")
+        lbl.SetXalign(0)
+        lbl.SetMarginStart(6)
+        return lbl
+    }
+
+    fn MakeHeroCard(self, info AppInfo) sit.WidgetRef {
+        const card = sit.NewButton()
+        card.AddCssClass("store-hero-card")
+        card.AddCssClass("flat")
+        card.SetHalign(sit.Align.Start)
+        card.SetSizeRequest(220, -1)
+        const capturedId = info.AppId()
+        const capturedId2 = strings.Copy(capturedId)
+        const owner = self.Clone()
+        discard card.OnClicked(fn() void capture($capturedId2, $owner) {
+            if capturedId2 != "" {
+                owner.ShowAppDetail(capturedId2)
+            }
+        })
+        const vb = sit.NewBox(sit.Orientation.Vertical, 8)
+        vb.SetValign(sit.Align.Center)
+        vb.SetMarginStart(4)
+        vb.SetMarginEnd(4)
+        vb.SetMarginTop(4)
+        vb.SetMarginBottom(4)
+        const icon = sit.NewImageFromIconName("application-x-executable")
+        icon.SetPixelSize(72)
+        icon.AddCssClass("store-app-icon")
+        icon.SetHalign(sit.Align.Center)
+        vb.Append(icon)
+        const nameLbl = sit.NewLabel(info.Name())
+        nameLbl.AddCssClass("store-app-name")
+        nameLbl.SetXalign(0.5)
+        nameLbl.SetHalign(sit.Align.Center)
+        nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+        nameLbl.SetMarginTop(8)
+        vb.Append(nameLbl)
+        if info.Summary() != "" {
+            const sumLbl = sit.NewLabel(self.StripHtml(info.Summary()))
+            sumLbl.AddCssClass("store-app-summary")
+            sumLbl.SetXalign(0.5)
+            sumLbl.SetHalign(sit.Align.Center)
+            sumLbl.SetWrap(true)
+            sumLbl.SetLines(2)
+            sumLbl.SetMaxWidthChars(22)
+            vb.Append(sumLbl)
+        }
+        card.SetChild(vb)
+        if !info.IconUrl().IsNone() {
+            self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+        }
+        return card.AsWidget()
+    }
+
+    fn MakeAppCard(self, info AppInfo) sit.WidgetRef {
+        const card = sit.NewBox(sit.Orientation.Horizontal, 12)
+        card.AddCssClass("store-app-card")
+        card.SetHexpand(true)
+        const capturedId = info.AppId()
+        const capturedInstalled = info.IsInstalled()
+        const cardButton = values.NewVar<Option<sit.Button>>(.None, fn(value Option<sit.Button>) Option<sit.Button> { value })
+        const gesture = sit.NewGestureClick()
+        const cardButton2 = cardButton.Clone()
+        const capturedId2 = strings.Copy(capturedId)
+        const owner = self.Clone()
+        discard gesture.OnReleased(fn(n i32, x f64, y f64) void capture(card, $cardButton2, $capturedId2, $owner) {
+            const target = card.Pick(x, y, sit.PickFlagsDefault())
+            if !target.IsNone() && !cardButton2.Get().IsNone() && (target.Same(cardButton2.Get()) || values.Must(target).IsAncestor(values.Must(cardButton2.Get()))) return
+            if capturedId2 != "" {
+                owner.ShowAppDetail(capturedId2)
+            }
+        })
+        card.AddController(gesture)
+        card.SetFocusable(true)
+        const keys = sit.NewEventControllerKey()
+        const capturedId3 = strings.Copy(capturedId)
+        const owner2 = self.Clone()
+        discard keys.OnKeyPressed(fn(val u32, code u32, stateValue u32) bool capture(card, $capturedId3, $owner2) {
+            if !card.GetFocusChild().IsNone() return false
+            if val != sit.KeyReturn() && val != sit.KeyKP_Enter() && val != sit.Keyspace() return false
+            if capturedId3 != "" {
+                owner2.ShowAppDetail(capturedId3)
+            }
+            return true
+        })
+        card.AddController(keys)
+        const icon = sit.NewImageFromIconName("application-x-executable")
+        icon.SetPixelSize(64)
+        icon.AddCssClass("store-app-icon")
+        icon.SetValign(sit.Align.Center)
+        card.Append(icon)
+        const infoBox = sit.NewBox(sit.Orientation.Vertical, 2)
+        infoBox.SetHexpand(true)
+        infoBox.SetValign(sit.Align.Center)
+        const nameLbl = sit.NewLabel(info.Name())
+        nameLbl.AddCssClass("store-app-name")
+        nameLbl.SetXalign(0)
+        nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+        infoBox.Append(nameLbl)
+        if info.Official() {
+            infoBox.Append(self.MakeOfficialBadge())
+        }
+        var developer = info.Developer()
+        if developer == "" && info.AppId() != "" {
+            const parts = cells.Split(info.AppId(), ".", 0)
+            if parts.Size() >= 2 {
+                const raw = parts.At(1)
+                developer = values.Up(cells.Substring(raw, 0, 1)) + cells.Substring(raw, 1, -1)
+            }
+        }
+        if developer != "" {
+            const devLbl = sit.NewLabel(developer)
+            devLbl.AddCssClass("store-app-developer")
+            devLbl.SetXalign(0)
+            devLbl.SetEllipsize(sit.EllipsizeMode.End)
+            infoBox.Append(devLbl)
+        }
+        if info.Summary() != "" {
+            const clean = self.StripHtml(info.Summary())
+            const sumLbl = sit.NewLabel(clean)
+            sumLbl.AddCssClass("store-app-summary")
+            sumLbl.SetXalign(0)
+            sumLbl.SetLines(2)
+            sumLbl.SetWrap(true)
+            sumLbl.SetEllipsize(sit.EllipsizeMode.End)
+            sumLbl.SetMaxWidthChars(50)
+            infoBox.Append(sumLbl)
+        }
+        card.Append(infoBox)
+        const installBtn = sit.NewButtonWithLabel(Tr("Open") if capturedInstalled else Tr("Get"))
+        cardButton.Set(.Some(installBtn))
+        installBtn.AddCssClass("store-install-btn")
+        if capturedInstalled {
+            installBtn.AddCssClass("installed")
+        }
+        installBtn.SetValign(sit.Align.Center)
+        const sxiApp = values.ValueOr<jsondoc.Object>(self.SxiApps().Get(capturedId), jsondoc.NoObject()) if info.Source() == "sxi" && self.SxiApps().Has(capturedId) else jsondoc.NoObject()
+        if !capturedInstalled && !sxiApp.IsNull() && !SxiClientInstallable(sxiApp) {
+            var version Option<String> = .None
+            installBtn.SetLabel(Tr("Update Sinty OS"))
+            var result String = ""
+            const outcome = SxiClientNeedsSystem(sxiApp, &result)
+            version = .Some(strings.Copy(result))
+            installBtn.SetTooltipText(StoreAppHeldReason("", outcome))
+            discard installBtn.OnClicked(fn() void {
+                SxiClientOpenSystemUpdates()
+            })
+            card.Append(installBtn)
+            if !info.IconUrl().IsNone() {
+                self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+            }
+            return card.AsWidget()
+        }
+        const owner3 = self.Clone()
+        const capturedId4 = strings.Copy(capturedId)
+        discard installBtn.OnClicked(fn() void capture(capturedInstalled, installBtn, $owner3, $capturedId4) {
+            if capturedInstalled || DeskTag(installBtn.AsWidget(), "store-installed") != "" {
+                owner3.LaunchApp(capturedId4)
+            } else {
+                owner3.InstallApp(capturedId4, .Some(installBtn))
+            }
+        })
+        card.Append(installBtn)
+        if !info.IconUrl().IsNone() {
+            self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
+        }
+        return card.AsWidget()
+    }
+
+    fn SetupWebView(self) void {
+        self.SetWebBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.WebBox().SetMarginStart(12)
+        self.WebBox().SetMarginEnd(12)
+        self.WebBox().SetMarginTop(8)
+        self.WebBox().SetMarginBottom(24)
+        const scroll = sit.NewScrolledWindow()
+        const policy = scroll.GetPolicy()
+        scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        scroll.SetVexpand(true)
+        scroll.SetChild(self.WebBox())
+        discard self.MainStack().AddNamed(scroll, "web")
+    }
+
+    fn OnWebChanged(self) void {
+        if self.MainStack().GetVisibleChildName() == "web" {
+            self.PopulateWeb()
+        }
+        if !self.DiscoverHits().IsNull() {
+            self.PopulateDiscover(self.DiscoverHits())
+        }
+    }
+
+    fn PopulateWeb(self) void {
+        self.ClearBox(self.WebBox())
+        const kind = self.MainWindow().base().FormFactor()
+        const here = cells.Handles<WebEntry>()
+        const rest = cells.Handles<WebEntry>()
+        for entry in self.WebCatalog().Ranked(kind).Items() {
+            if entry.Supports(kind) {
+                here.Add(entry.Clone())
+            } else {
+                rest.Add(entry.Clone())
+            }
+        }
+        const title = Tr("For Your TV") if kind == sinty.FormFactorKind.Tv else (Tr("For Your Phone") if kind == sinty.FormFactorKind.Phone else (Tr("For Your Tablet") if kind == sinty.FormFactorKind.Tablet else Tr("For Your Computer")))
+        if here.Size() > 0 {
+            self.WebBox().Append(self.MakeSectionLabel(title))
+            for entry2 in here.Items() {
+                self.WebBox().Append(self.MakeWebCard(entry2))
+            }
+        }
+        if rest.Size() > 0 {
+            const more = self.MakeSectionLabel(Tr("More Web Apps"))
+            more.SetMarginTop(20)
+            self.WebBox().Append(more)
+            for entry2 in rest.Items() {
+                self.WebBox().Append(self.MakeWebCard(entry2))
+            }
+        }
+    }
+
+    fn AppendWebHighlights(self, target sit.Box, title String, kind sinty.FormFactorKind) void {
+        const picks = self.WebCatalog().Highlights(kind)
+        if picks.Size() == 0 return
+        const lbl = self.MakeSectionLabel(title)
+        lbl.SetMarginTop(20 if !target.GetFirstChild().IsNone() else 0)
+        target.Append(lbl)
+        const scroll = sit.NewScrolledWindow()
+        const policy = scroll.GetPolicy()
+        scroll.SetPolicy(policy.HscrollbarPolicy, sit.PolicyType.Never)
+        const policy2 = scroll.GetPolicy()
+        scroll.SetPolicy(sit.PolicyType.Automatic, policy2.VscrollbarPolicy)
+        const row = sit.NewBox(sit.Orientation.Horizontal, 12)
+        row.SetMarginBottom(8)
+        for entry in picks.Items() {
+            row.Append(self.MakeWebHero(entry))
+        }
+        scroll.SetChild(row)
+        target.Append(scroll)
+    }
+
+    fn MakeWebHero(self, entry WebEntry) sit.WidgetRef {
+        const card = sit.NewButton()
+        card.AddCssClass("store-hero-card")
+        card.AddCssClass("flat")
+        card.SetHalign(sit.Align.Start)
+        card.SetSizeRequest(180, -1)
+        const vb = sit.NewBox(sit.Orientation.Vertical, 8)
+        vb.SetMarginStart(4)
+        vb.SetMarginEnd(4)
+        vb.SetMarginTop(4)
+        vb.SetMarginBottom(4)
+        const icon = sit.NewImageFromIconName("web-browser")
+        icon.SetPixelSize(72)
+        icon.AddCssClass("store-app-icon")
+        icon.SetHalign(sit.Align.Center)
+        vb.Append(icon)
+        const nameLbl = sit.NewLabel(entry.Name())
+        nameLbl.AddCssClass("store-app-name")
+        nameLbl.SetHalign(sit.Align.Center)
+        nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+        nameLbl.SetMarginTop(8)
+        vb.Append(nameLbl)
+        const sub = sit.NewLabel(Tr("Installed") if entry.Installed() else Tr("Web app"))
+        sub.AddCssClass("store-app-summary")
+        sub.SetHalign(sit.Align.Center)
+        vb.Append(sub)
+        card.SetChild(vb)
+        const entry3 = entry.Clone()
+        const owner = self.Clone()
+        discard card.OnClicked(fn() void capture($entry3, $owner, sub) {
+            if entry3.Installed() {
+                owner.WebCatalog().Open(entry3)
+                return
+            }
+            sub.SetLabel(Tr("Installing…"))
+            var error Option<String> = .None
+            const entry2 = entry3.Clone()
+            owner.WebCatalog().Install(entry3, NewSourceFunc(fn() bool capture(sub, $entry2) {
+                sub.SetLabel(Tr("Installed") if entry2.Installed() else Tr("Web app"))
+                return false
+            }), &error)
+            if !error.IsNone() {
+                sub.SetLabel(Tr("Web app"))
+                owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
+            }
+        })
+        if entry.Icon() != "" {
+            self.LoadIconAsync(icon, entry.Icon())
+        }
+        return card.AsWidget()
+    }
+
+    fn MakeWebCard(self, entry WebEntry) sit.WidgetRef {
+        const card = sit.NewBox(sit.Orientation.Horizontal, 12)
+        card.AddCssClass("store-app-card")
+        card.SetHexpand(true)
+        const icon = sit.NewImageFromIconName("web-browser")
+        icon.SetPixelSize(64)
+        icon.AddCssClass("store-app-icon")
+        icon.SetValign(sit.Align.Center)
+        card.Append(icon)
+        const infoBox = sit.NewBox(sit.Orientation.Vertical, 2)
+        infoBox.SetHexpand(true)
+        infoBox.SetValign(sit.Align.Center)
+        const nameLbl = sit.NewLabel(entry.Name())
+        nameLbl.AddCssClass("store-app-name")
+        nameLbl.SetXalign(0)
+        nameLbl.SetEllipsize(sit.EllipsizeMode.End)
+        infoBox.Append(nameLbl)
+        const hostLbl = sit.NewLabel(entry.Host())
+        hostLbl.AddCssClass("store-app-developer")
+        hostLbl.SetXalign(0)
+        infoBox.Append(hostLbl)
+        if entry.Summary() != "" {
+            const sumLbl = sit.NewLabel(entry.Summary())
+            sumLbl.AddCssClass("store-app-summary")
+            sumLbl.SetXalign(0)
+            sumLbl.SetWrap(true)
+            sumLbl.SetMaxWidthChars(50)
+            infoBox.Append(sumLbl)
+        }
+        card.Append(infoBox)
+        const removeBtn = sit.NewButtonFromIconName("user-trash-symbolic")
+        removeBtn.AddCssClass("flat")
+        removeBtn.SetValign(sit.Align.Center)
+        removeBtn.SetTooltipText(Tr("Remove"))
+        removeBtn.SetVisible(entry.Installed())
+        card.Append(removeBtn)
+        const btn = sit.NewButtonWithLabel(Tr("Open") if entry.Installed() else Tr("Get"))
+        btn.AddCssClass("store-install-btn")
+        if entry.Installed() {
+            btn.AddCssClass("installed")
+        }
+        btn.SetValign(sit.Align.Center)
+        const entry3 = entry.Clone()
+        const owner2 = self.Clone()
+        discard btn.OnClicked(fn() void capture($entry3, $owner2, btn, removeBtn) {
+            if entry3.Installed() {
+                owner2.WebCatalog().Open(entry3)
+                return
+            }
+            btn.SetSensitive(false)
+            btn.SetLabel(Tr("Installing…"))
+            var error Option<String> = .None
+            const entry2 = entry3.Clone()
+            const owner = owner2.Clone()
+            owner2.WebCatalog().Install(entry3, NewSourceFunc(fn() bool capture(btn, $entry2, removeBtn, $owner) {
+                btn.SetSensitive(true)
+                const done = entry2.Installed()
+                btn.SetLabel(Tr("Open") if done else Tr("Get"))
+                if done {
+                    btn.AddCssClass("installed")
+                }
+                removeBtn.SetVisible(done)
+                if done {
+                    owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("%s installed"), entry2.Name())))
+                }
+                return false
+            }), &error)
+            if !error.IsNone() {
+                btn.SetSensitive(true)
+                btn.SetLabel(Tr("Get"))
+                owner2.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
+            }
+        })
+        const owner3 = self.Clone()
+        const entry4 = entry.Clone()
+        discard removeBtn.OnClicked(fn() void capture($owner3, $entry4, btn, removeBtn) {
+            owner3.WebCatalog().Uninstall(entry4)
+            btn.SetLabel(Tr("Get"))
+            btn.RemoveCssClass("installed")
+            removeBtn.SetVisible(false)
+        })
+        card.Append(btn)
+        if entry.Icon() != "" {
+            self.LoadIconAsync(icon, entry.Icon())
+        }
+        return card.AsWidget()
+    }
+
+    fn SetupPluginsView(self) void {
+        self.SetPluginsPage(NewPluginsPage())
+        discard self.MainStack().AddNamed(self.PluginsPage().base(), "plugins")
+    }
+
+    fn SetupCollectionView(self) void {
+        const outer = sit.NewBox(sit.Orientation.Vertical, 0)
+        self.SetCollectionSpinner(self.MakeSpinner())
+        self.CollectionSpinner().SetVisible(false)
+        outer.Append(self.CollectionSpinner())
+        self.SetCollectionBox(sit.NewBox(sit.Orientation.Vertical, 0))
+        self.CollectionBox().SetMarginStart(12)
+        self.CollectionBox().SetMarginEnd(12)
+        self.CollectionBox().SetMarginTop(8)
+        self.CollectionBox().SetMarginBottom(24)
+        self.SetCollectionScroll(sit.NewScrolledWindow())
+        self.CollectionScroll().SetChild(self.CollectionBox())
+        self.CollectionScroll().SetVexpand(true)
+        outer.Append(self.CollectionScroll())
+        discard self.MainStack().AddNamed(outer, "collection")
+    }
+
+    fn ConnectCollection(self) void {
+        self.Sxi().Open()
+        self.ShowWelcome()
+        const owner2 = self.Clone()
+        discard self.Sxi().OnChanged(fn() void capture($owner2) {
+            const owner = owner2.Clone()
+            fibers.Start(fn() void capture($owner) {
+                owner.LoadCollection()
+            })
+        })
+        const owner3 = self.Clone()
+        discard self.Sxi().OnProgress(fn(value1 String, value2 String, value3 i64, value4 i64) void capture($owner3) { discard owner3.OnSxiProgress(value1, value2, value3, value4) })
+        const owner4 = self.Clone()
+        discard self.Sxi().OnFinished(fn(value1 String, value2 String) void capture($owner4) { discard owner4.OnSxiFinished(value1, value2) })
+        self.LoadCollection()
+        if !self.Welcome().IsNull() {
+            var icons = cells.Texts()
+            for app in self.SxiApps().Values().Items() {
+                const icon = self.ObjStr(app, "icon")
+                if icon != "" {
+                    icons.Add(strings.Copy(icon))
+                }
+            }
+            self.Welcome().SetCollectionIcons(icons)
+        }
+    }
+
+    fn ShowWelcome(self) void {
+        if self.StoreSettings().IsNull() || !self.StoreSettings().GetBoolean("show-welcome") return
+        if !self.Welcome().IsNull() return
+        self.OpenWelcome()
+    }
+
+    fn OpenWelcome(self) void {
+        self.SetWelcome(NewWelcomeDialog(self.base().Native, self.MainWindow().base().Window, self.Sxi().Available()))
+        discard self.Welcome().OnDiscoverCollection(fn() void {
+            DeskRunAction("show-collection")
+        })
+        const owner = self.Clone()
+        discard self.Welcome().OnDismissed(fn(showAgain bool) void capture($owner) {
+            if !showAgain {
+                discard owner.StoreSettings().SetBoolean("show-welcome", false)
+            }
+            owner.SetWelcome(NoWelcomeDialog())
+        })
+        self.Welcome().base().OpenDialog()
+    }
+
+    fn LoadCollection(self) void {
+        self.CollectionBtn().SetVisible(self.Sxi().Available())
+        if !self.Sxi().Available() return
+        const available = self.Sxi().ListAvailable()
+        const installed = self.Sxi().ListInstalled()
+        self.SxiApps().Clear()
+        self.SxiInstalled().Clear()
+        if !installed.IsNull() {
+            const owner = self.Clone()
+            installed.ForeachElement(fn(arr jsondoc.Array, i u32, node jsondoc.Node) void capture($owner) {
+                if node.GetNodeType() != jsondoc.NodeType.Object return
+                const app = node.GetObject()
+                owner.SxiInstalled().Set(owner.ObjStr(app, "id"), app.Clone())
+            })
+        }
+        if !available.IsNull() {
+            const owner = self.Clone()
+            available.ForeachElement(fn(arr jsondoc.Array, i u32, node jsondoc.Node) void capture($owner) {
+                if node.GetNodeType() != jsondoc.NodeType.Object return
+                const app = node.GetObject()
+                owner.SxiApps().Set(owner.ObjStr(app, "id"), app.Clone())
+            })
+        }
+        self.PopulateCollection()
+        if self.MainStack().GetVisibleChildName() == "installed" {
+            self.PopulateInstalledView()
+        }
+        if self.CurrentNav() == "updates" {
+            self.RefreshUpdatesAsync()
+        } else {
+            if self.UpdateCheckerAutostart().QueryExists() {
+                self.WakeUpdateChecker()
+            }
+        }
+        const owner = self.Clone()
+        fibers.Start(fn() void capture($owner) {
+            owner.RefreshCollection()
+        })
+    }
+
+    fn RefreshCollection(self) void {
+        const now = values.MonotonicMicros()
+        if !self.Sxi().Available() || self.CollectionRefreshing() return
+        if self.CollectionRefreshedAt() != 0 && now - self.CollectionRefreshedAt() < i64.From(5) * 60000000 return
+        self.SetCollectionRefreshing(true)
+        self.SetCollectionRefreshedAt(now)
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Sxi().Refresh() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Collection refresh: " + e.Message)
+            }
+            None: {}
+        }
+        self.SetCollectionRefreshing(false)
+    }
+
+    fn InCollection(self, app jsondoc.Object, name String) bool {
+        if !app.HasMember("collections") return false
+        const node = app.GetMember("collections")
+        if node.GetNodeType() != jsondoc.NodeType.Array return false
+        const list = node.GetArray()
+        var i u32 = 0
+        while i < list.GetLength() {
+            if list.GetStringElement(i) == name return true
+            i = values.AddU32(i, 1)
+        }
+        return false
+    }
+
+    fn PopulateCollection(self) void {
+        self.ClearBox(self.CollectionBox())
+        const ids = cells.Texts()
+        ids.AddAll(self.SxiApps().Keys())
+        ids.Sort(fn(a String, b String) i32 capture(self) {
+            strings.Compare(platform.CaseFold(self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(a), jsondoc.NoObject()), "name")), platform.CaseFold(self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(b), jsondoc.NoObject()), "name")))
+        })
+        if ids.Size() == 0 {
+            const empty = sinty.NewStatusPage("", "", "")
+            empty.Root.SetVexpand(true)
+            empty.SetIconName("view-grid-symbolic")
+            empty.SetTitle(Tr("No Apps Yet"))
+            empty.SetDescription(Tr("Your collections have no apps yet."))
+            self.CollectionBox().Append(empty.Root)
+            return
+        }
+        var essentials = false
+        for id in ids.Items() {
+            if !self.InCollection(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(id), jsondoc.NoObject()), "essentials") continue
+            if !essentials {
+                self.CollectionBox().Append(self.MakeSectionLabel(Tr("Essentials")))
+                essentials = true
+            }
+            self.CollectionBox().Append(self.MakeAppCard(self.SxiInfo(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(id), jsondoc.NoObject()))))
+        }
+        var more = false
+        for id2 in ids.Items() {
+            if self.InCollection(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(id2), jsondoc.NoObject()), "essentials") continue
+            if !more {
+                const label = self.MakeSectionLabel(Tr("More Apps") if essentials else Tr("Apps"))
+                if essentials {
+                    label.SetMarginTop(20)
+                }
+                self.CollectionBox().Append(label)
+                more = true
+            }
+            self.CollectionBox().Append(self.MakeAppCard(self.SxiInfo(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(id2), jsondoc.NoObject()))))
+        }
+    }
+
+    fn SxiInfo(self, app jsondoc.Object) AppInfo {
+        const info = NewAppInfo()
+        info.SetSource("sxi")
+        info.SetAppId(self.ObjStr(app, "id"))
+        info.SetName(self.ObjStr(app, "name"))
+        if info.Name() == "" {
+            info.SetName(info.AppId())
+        }
+        info.SetSummary(self.ObjStr(app, "summary"))
+        info.SetDescription(.Some(self.ObjStr(app, "description")))
+        const icon = self.ObjStr(app, "icon")
+        info.SetIconUrl(.Some(strings.Copy(icon)) if icon != "" else .None)
+        info.SetOfficial(app.HasMember("official") && app.GetBooleanMember("official"))
+        info.SetDeveloper("Singularity" if info.Official() else self.ObjStr(app, "source"))
+        if app.HasMember("releases") {
+            const releases = app.GetArrayMember("releases")
+            if releases.GetLength() > 0 {
+                info.SetVersionStr(.Some(self.ObjStr(releases.GetObjectElement(0), "version")))
+            }
+        }
+        info.SetIsInstalled(self.SxiInstalled().Has(info.AppId()))
+        return info
+    }
+
+    fn MakeOfficialBadge(self) sit.WidgetRef {
+        const badge = sit.NewBox(sit.Orientation.Horizontal, 4)
+        badge.SetHalign(sit.Align.Start)
+        badge.AddCssClass("store-official-badge")
+        const mark = sit.NewImageFromIconName("emblem-ok-symbolic")
+        mark.SetPixelSize(12)
+        badge.Append(mark)
+        badge.Append(sit.NewLabel(Tr("Singularity Collection")))
+        badge.SetTooltipText(Tr("Signed by Singularity, verified on install"))
+        return badge.AsWidget()
+    }
+
+    fn AppendCollectionMatches(self, query String) i32 {
+        const q = platform.CaseFold(cells.Strip(query))
+        if q == "" return 0
+        var count = 0
+        for app in self.SxiApps().Values().Items() {
+            const haystack = platform.CaseFold(self.ObjStr(app, "name") + " " + self.ObjStr(app, "summary") + " " + self.ObjStr(app, "id"))
+            if !strings.Contains(haystack, q) continue
+            self.SearchResultBox().Append(self.MakeAppCard(self.SxiInfo(app)))
+            count += 1
+        }
+        for info in self.SourceApps().Values().Items() {
+            const haystack = platform.CaseFold(info.Name() + " " + info.Summary() + " " + info.AppId())
+            if !strings.Contains(haystack, q) continue
+            info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
+            self.SearchResultBox().Append(self.MakeAppCard(info))
+            count += 1
+        }
+        return count
+    }
+
+    fn RefreshSources(self) void {
+        if self.SourcesBusy() return
+        self.SetSourcesBusy(true)
+        var key = ""
+        var apps = cells.NullList<jsondoc.Object>()
+        var failure Option<values.Fault> = .None
+        while true {
+            key = PackageToolSourcesKey()
+            if key != self.SourcesKey() {
+                apps = PackageToolSourceApps()
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("App sources: " + e.Message)
+            }
+            None: {}
+        }
+        self.SetSourcesBusy(false)
+        if apps.IsNull() return
+        self.SetSourcesKey(strings.Copy(key))
+        self.SourceApps().Clear()
+        for app in apps.Items() {
+            const info = self.SourceInfo(app)
+            self.SourceApps().Set(info.AppId(), info.Clone())
+        }
+        if !self.DiscoverHits().IsNull() {
+            self.PopulateDiscover(self.DiscoverHits())
+        }
+        if self.MainStack().GetVisibleChildName() == "search" && self.CurrentCategory() == "" && self.CurrentSearchQuery() != "" {
+            self.DoSearch(self.CurrentSearchQuery())
+        }
+    }
+
+    fn SourceInfo(self, app jsondoc.Object) AppInfo {
+        const info = NewAppInfo()
+        info.SetSource("source")
+        info.SetAppId(self.ObjStr(app, "id"))
+        info.SetName(self.ObjStr(app, "name"))
+        if info.Name() == "" {
+            info.SetName(info.AppId())
+        }
+        info.SetSummary(self.ObjStr(app, "summary"))
+        const title = self.ObjStr(app, "source_title")
+        info.SetDeveloper(self.ObjStr(app, "developer"))
+        if info.Developer() == "" {
+            info.SetDeveloper(strings.Copy(title))
+        }
+        info.SetCategory(.Some(strings.Copy(title)))
+        const icon = self.ObjStr(app, "icon")
+        info.SetIconUrl(.Some(strings.Copy(icon)) if icon != "" else .None)
+        info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
+        return info
+    }
+
+    fn AppendSourceSections(self, target sit.Box) void {
+        const titles = cells.TextMap<cells.List<AppInfo>>(fn(value cells.List<AppInfo>) cells.List<AppInfo> { value.Clone() }).Ordered(cells.CompareTexts)
+        for info in self.SourceApps().Values().Items() {
+            if !titles.Has(cells.OrEmpty(info.Category())) {
+                titles.Set(cells.OrEmpty(info.Category()), cells.Handles<AppInfo>())
+            }
+            values.ValueOr<cells.List<AppInfo>>(titles.Get(cells.OrEmpty(info.Category())), cells.NullList<AppInfo>()).Add(info.Clone())
+        }
+        for key in titles.Keys().Items() {
+            const entry = titles.At(key)
+            const label = self.MakeSectionLabel(i18n.Fill1(Tr("From %s"), key))
+            label.SetMarginTop(20)
+            target.Append(label)
+            entry.Sort(fn(a AppInfo, b AppInfo) i32 {
+                strings.Compare(platform.CaseFold(a.Name()), platform.CaseFold(b.Name()))
+            })
+            for info2 in entry.Items() {
+                info2.SetIsInstalled(self.IsAppInstalled(info2.AppId()))
+                target.Append(self.MakeAppCard(info2))
+            }
+        }
+    }
+
+    fn InstallSxi(self, appId String, btn Option<sit.Button>) void {
+        if !btn.IsNone() {
+            values.Must(btn).SetLabel(Tr("Installing…"))
+            values.Must(btn).SetSensitive(false)
+            self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
+            self.Sxi().Follow(appId, values.Must(btn))
+        }
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $appId2) {
+            const outcome = owner.Sxi().Install(appId2)
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    owner.OnSxiFinished(appId2, e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+
+    fn OnSxiProgress(self, appId String, stage String, done i64, total i64) void {
+        const btn = values.ValueOr<sit.Button>(self.SxiButtons().Get(appId), unported("", "no empty value for Sit.Button"))
+        if btn.IsNull() return
+        if stage == "download" && total > 0 {
+            btn.SetLabel(i18n.Fill1(Tr("Installing… %d%%"), format.I32(values.IntOfI64(done * 100 / total))))
+        } else {
+            if stage == "verify" {
+                btn.SetLabel(Tr("Verifying…"))
+            }
+        }
+    }
+
+    fn OnSxiFinished(self, appId String, error String) void {
+        const btn = values.ValueOr<sit.Button>(self.SxiButtons().Get(appId), unported("", "no empty value for Sit.Button"))
+        discard self.SxiButtons().Unset(appId)
+        if !btn.IsNull() {
+            if error == "" {
+                btn.SetLabel(Tr("Open"))
+                btn.AddCssClass("installed")
+                DeskSetTag(btn.AsWidget(), "store-installed", "1")
+            } else {
+                btn.SetLabel(Tr("Get"))
+            }
+            btn.SetSensitive(true)
+        }
+        if error != "" {
+            values.Warn("Install error: " + error)
+            if self.CurrentDetailAppId() == appId && self.MainStack().GetVisibleChildName() == "detail" {
+                self.InstallLogText().GetBuffer().SetText(error + "\n", -1)
+                self.InstallLogExpander().SetVisible(true)
+                self.InstallLogExpander().SetExpanded(true)
+            }
+        }
+    }
+
+    fn IsAppInstalled(self, appId String) bool {
+        if self.SxiInstalled().Has(appId) return true
+        for id in self.InstalledAppIds().Items() {
+            if id == appId return true
+        }
+        return false
+    }
+
+    fn InstallApp(self, appId String, btn Option<sit.Button>) void {
+        if self.SxiApps().Has(appId) {
+            self.InstallSxi(appId, btn)
+            return
+        }
+        if !btn.IsNone() {
+            values.Must(btn).SetLabel(Tr("Installing…"))
+            values.Must(btn).SetSensitive(false)
+        }
+        const stale = self.InstallLogText().GetBuffer().GetMark("install-progress")
+        if !stale.IsNone() {
+            self.InstallLogText().GetBuffer().DeleteMark(values.Must(stale))
+        }
+        self.InstallLogText().GetBuffer().SetText("Starting installation for " + appId + "...\n", -1)
+        self.InstallLogExpander().SetVisible(true)
+        self.InstallLogExpander().SetExpanded(true)
+        const owner = self.Clone()
+        const appId2 = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $appId2, btn) {
+            owner.InstallAppWithLogs(appId2, btn)
+        })
+    }
+
+    fn ShowInstallProgress(self, status String) void {
+        const buffer = self.InstallLogText().GetBuffer()
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        end = sit.TextBufferIterAtOffset(buffer, -1)
+        var mark = buffer.GetMark("install-progress")
+        if !mark.IsNone() {
+            var start = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            start = sit.TextBufferIterAtMark(buffer, mark)
+            const offset = sit.TextIterOffset(start)
+            sit.TextBufferDeleteRange(buffer, start, end)
+            start = sit.TextBufferIterAtOffset(buffer, offset)
+            end = sit.TextBufferIterAtOffset(buffer, offset)
+        } else {
+            mark = .Some(sit.TextBufferCreateNamedMark(buffer, "install-progress", end, true))
+        }
+        end = sit.TextBufferIterAtOffset(buffer, -1)
+        const offset = sit.TextIterOffset(end)
+        const inserted = status + "\n"
+        sit.TextBufferInsertAt(buffer, end, inserted)
+        end = sit.TextBufferIterAtOffset(buffer, offset + cells.CharCount(inserted))
+        self.InstallLogText().ScrollToMark(buffer.GetInsert(), 0.0, true, 0.5, 1.0)
+    }
+
+    fn AppendInstallLog(self, line String) void {
+        const progress = self.InstallLogText().GetBuffer().GetMark("install-progress")
+        if !progress.IsNone() {
+            self.InstallLogText().GetBuffer().DeleteMark(values.Must(progress))
+        }
+        var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), -1)
+        const offset = sit.TextIterOffset(iter)
+        const inserted = line + "\n"
+        sit.TextBufferInsertAt(self.InstallLogText().GetBuffer(), iter, inserted)
+        iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), offset + cells.CharCount(inserted))
+        const mark = self.InstallLogText().GetBuffer().GetInsert()
+        self.InstallLogText().ScrollToMark(mark, 0.0, true, 0.5, 1.0)
+    }
+
+    fn InstallAppWithLogs(self, appId String, btn Option<sit.Button>) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const launcher = streams.NewSubprocessLauncher(4 | 64)
+            launcher.SetNice(19)
+            const got = launcher.Spawnv(PackageToolInstallArgv(appId)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const proc = got.Clone()
+            const work = sinty.BackgroundWorkForProcess(numeric.ParseInt(cells.OrEmpty(proc.Identifier())))
+            if !btn.IsNone() {
+                work.Follow(values.Must(btn))
+            }
+            const stream = proc.StdoutPipe()
+            const pending = cells.NewWriter()
+            var last = ""
+            while true {
+                const got2 = stream.ReadBytes(4096, streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const chunk = got2.Clone()
+                if chunk.Size() == 0 break
+                pending.Append(cells.Substring(chunk.Text(), 0, values.IntOfI64(i64.From(chunk.Size()))))
+                while true {
+                    var cut = -1
+                    var i = 0
+                    while i < pending.Len() {
+                        if cells.ByteAt(pending.Text(), i) == 10 || cells.ByteAt(pending.Text(), i) == 13 {
+                            cut = i
+                            break
+                        }
+                        i += 1
+                    }
+                    if cut < 0 break
+                    const line = cells.Strip(cells.Substring(pending.Text(), 0, cut))
+                    pending.Erase(0, cut + 1)
+                    if line == "" || line == last continue
+                    last = strings.Copy(line)
+                    var failure2 Option<String> = .None
+                    var status Option<String> = .None
+                    const percent = PackageToolProgressPercent(line, &failure2, &status) if PackageToolCpak() else StoreAppInstallPercent(line)
+                    if !status.IsNone() {
+                        self.ShowInstallProgress(cells.OrEmpty(status))
+                    }
+                    if !failure2.IsNone() {
+                        self.AppendInstallLog(cells.OrEmpty(failure2))
+                    } else {
+                        if percent >= 0 && !btn.IsNone() {
+                            values.Must(btn).SetLabel(i18n.Fill1(Tr("Installing… %d%%"), format.I32(percent)))
+                        } else {
+                            if percent < 0 {
+                                self.AppendInstallLog(line)
+                            }
+                        }
+                    }
+                }
+            }
+            if !failure.IsNone() break
+            if pending.Len() > 0 {
+                self.AppendInstallLog(cells.Strip(pending.Text()))
+            }
+            const got2 = proc.Wait(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            work.Finish()
+            if !proc.Successful() {
+                self.AppendInstallLog(Tr("Installation failed."))
+                if !btn.IsNone() {
+                    values.Must(btn).SetLabel(Tr("Get"))
+                    values.Must(btn).SetSensitive(true)
+                }
+                return
+            }
+            if !btn.IsNone() {
+                values.Must(btn).SetLabel(Tr("Open"))
+                values.Must(btn).AddCssClass("installed")
+                DeskSetTag(values.Must(btn), "store-installed", "1")
+                values.Must(btn).SetSensitive(true)
+            }
+            const owner = self.Clone()
+            discard sit.AddTimeout(0, 2000, fn() bool capture($owner) {
+                owner.InstallLogExpander().SetVisible(false)
+                return false
+            })
+            self.RefreshInstalledAsync()
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Install error: " + e.Message)
+                var iter = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+                iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), -1)
+                const offset = sit.TextIterOffset(iter)
+                const inserted = "ERROR: " + e.Message + "\n"
+                sit.TextBufferInsertAt(self.InstallLogText().GetBuffer(), iter, inserted)
+                iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), offset + cells.CharCount(inserted))
+                if !btn.IsNone() {
+                    values.Must(btn).SetLabel(Tr("Get"))
+                    values.Must(btn).SetSensitive(true)
+                }
+            }
+            None: {}
+        }
+    }
+
+    fn LaunchApp(self, appId String) void {
+        if self.SxiInstalled().Has(appId) {
+            if !DeskHasEntry(appId + ".desktop") {
+                values.Warn("Launch error: no desktop entry for " + appId)
+                return
+            }
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = DeskLaunchEntry(appId + ".desktop") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    values.Warn("Launch error: " + e.Message)
+                }
+                None: {}
+            }
+            return
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = DeskStart(PackageToolRunArgv(appId), false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("Launch error: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn ParseApp(self, appObj jsondoc.Object) AppInfo {
+        const info = NewAppInfo()
+        if appObj.IsNull() return info
+        info.SetAppId(self.ObjStr(appObj, "app_id"))
+        if info.AppId() == "" {
+            info.SetAppId(self.ObjStr(appObj, "id"))
+        }
+        info.SetName(self.ObjStr(appObj, "name"))
+        if info.Name() == "" {
+            info.SetName(info.AppId())
+        }
+        info.SetSummary(self.ObjStr(appObj, "summary"))
+        info.SetDeveloper(self.ObjStr(appObj, "developer_name"))
+        info.SetIconUrl(.Some(appObj.GetStringMember("icon")) if appObj.HasMember("icon") else .None)
+        info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
+        if appObj.HasMember("categories") {
+            const catsNode = appObj.GetMember("categories")
+            if !catsNode.IsNull() && catsNode.GetNodeType() == jsondoc.NodeType.Array {
+                const cats = catsNode.GetArray()
+                if cats.GetLength() > 0 {
+                    info.SetCategory(.Some(cats.GetStringElement(0)))
+                }
+            }
+        }
+        return info
+    }
+
+    fn ObjStr(self, obj jsondoc.Object, key String) String {
+        if !obj.HasMember(key) return ""
+        const node = obj.GetMember(key)
+        if node.IsNull() || node.GetNodeType() != jsondoc.NodeType.Value return ""
+        return cells.Or(node.GetString(), "")
+    }
+
+    fn StripHtml(self, html String) String {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.NewRegex("<[^>]+>", 0) else fault {
+                failure = .Some(fault)
+                break
+            }
+            var regex = got.Clone()
+            const got2 = regex.Replace(html, 0, " ") else fault {
+                failure = .Some(fault)
+                break
+            }
+            var stripped = strings.Copy(got2)
+            const got3 = platform.NewRegex("\\s+", 0) else fault {
+                failure = .Some(fault)
+                break
+            }
+            regex = got3.Clone()
+            const got4 = regex.Replace(cells.Strip(stripped), 0, " ") else fault {
+                failure = .Some(fault)
+                break
+            }
+            stripped = strings.Copy(got4)
+            return cells.Strip(stripped)
+        }
+        match failure {
+            Some(fault): {
+                return strings.Copy(html)
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ClearBox(self, box sit.Box) void {
+        var child = box.GetFirstChild()
+        while !child.IsNone() {
+            const next = values.Must(child).GetNextSibling()
+            box.Remove(values.Must(child))
+            child = next
+        }
+    }
+
+    fn SetupStyles(self) void {
+        const provider = sit.NewCssProvider()
+        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3250", "call Sit.CssProvider.load_from_data on Sit.CssProvider")
+        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3253", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION")))
+        const buttonProvider = sit.NewCssProvider()
+        buttonProvider.LoadFromString(StoreAppInstallButtonCss())
+        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), buttonProvider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3258", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 1))
+    }
+}
+
+fn NoStoreApp() StoreApp { StoreApp { native = .None cell = cells.NullCell<storeAppData>() } }
+
+fn storeAppFields() storeAppData {
+
+    storeAppData {
+        mainWindow = NoStoreWindow()
+        webCatalog = NoWebCatalog()
+        webBox = .None
+        discoverHits = jsondoc.NoArray()
+        mainStack = .None
+        sidebarRevealer = .None
+        sidebarActiveBtn = .None
+        gtkSearchEntry = .None
+        backButton = .None
+        httpSession = appcore.NoHttpSession()
+        storeSettings = appcore.NoSettings()
+        searchTimeoutId = 0
+        currentNav = "discover"
+        discoverLoaded = false
+        discoverSettled = true
+        installedSettled = true
+        webSettled = true
+        collectionStarted = false
+        chartsLoaded = false
+        recentLoaded = false
+        installedAppIds = cells.Texts()
+        installedLoadThenDiscover = false
+        pendingUpdateIds = cells.Texts()
+        updateAllAction = .None
+        currentSearchQuery = ""
+        currentDetailAppId = ""
+        startupView = .None
+        startupQuery = .None
+        discoverSpinner = .None
+        discoverSkeleton = sit.NoWidget()
+        discoverScroll = .None
+        discoverBox = .None
+        chartsSpinner = .None
+        chartsScroll = .None
+        chartsBox = .None
+        recentSpinner = .None
+        recentScroll = .None
+        recentBox = .None
+        searchSpinner = .None
+        searchStatus = .None
+        searchStatusButton = .None
+        currentCategory = ""
+        categoryButtons = cells.TextMap<sit.Button>(fn(value sit.Button) sit.Button { value })
+        searchStatusClears = false
+        searchScroll = .None
+        searchResultBox = .None
+        installedStatus = .None
+        installedScroll = .None
+        installedEmpty = .None
+        installedBox = .None
+        updatesStatus = .None
+        updatesScroll = .None
+        updatesDone = .None
+        updatesBox = .None
+        detailScroll = .None
+        detailBox = .None
+        installLogExpander = .None
+        installLogText = .None
+        sxi = NewSxiClient()
+        welcome = NoWelcomeDialog()
+        sxiApps = cells.TextMap<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() })
+        sourceApps = cells.TextMap<AppInfo>(fn(value AppInfo) AppInfo { value.Clone() })
+        sourcesKey = ""
+        sourcesBusy = false
+        sxiInstalled = cells.TextMap<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() })
+        sxiButtons = cells.TextMap<sit.Button>(fn(value sit.Button) sit.Button { value })
+        collectionBtn = .None
+        collectionSpinner = .None
+        collectionScroll = .None
+        collectionBox = .None
+        collectionRefreshing = false
+        collectionRefreshedAt = 0
+        pluginsPage = NoPluginsPage()
+    }
+}
+
+fn freshStoreApp() StoreApp {
+    const base = unported("app.vala", "base widget Singularity.Application")
+    StoreApp { native = .Some(base) cell = cells.NewCell(storeAppFields()) }
+}
+
+fn NewStoreApp() StoreApp {
+    const made = freshStoreApp()
+    unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:111", "property application_id")
+    made.base().Native.SetFlags(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:111", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
+    const searchAction = sit.NewSimpleAction("search", .Some("s"))
+    const owner = made.Clone()
+    const chosen = fn(v appcore.Variant) void capture($owner) {
+        owner.OpenSearch(v.GetString())
+    }
+    discard searchAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    made.base().AddAction(searchAction)
+    made
+}
+
+fn StoreAppSettleMs() i32 { 15000 }
+
+fn StoreAppInstallButtonCss() String { "\nbutton.store-install-btn {\n    border-radius: 20px;\n    padding: 5px 18px;\n    background: @accent_color;\n    font-weight: 700;\n    font-size: 13px;\n    min-width: 64px;\n}\n\nbutton.store-install-btn label {\n    color: @accent_fg_color;\n}\n\nbutton.store-install-btn:hover {\n    background: mix(@accent_color, white, 0.85);\n}\n\nbutton.store-install-btn.installed {\n    background: alpha(@text_color, 0.10);\n}\n\nbutton.store-install-btn.installed label {\n    color: @window_fg_color;\n}\n" }
+
+fn StoreAppStoreCss() String { "\n/* Store App */\n.store-hero-card {\n    border-radius: 16px;\n    min-height: 160px;\n    min-width: 220px;\n    padding: 20px 16px 16px 16px;\n    background: linear-gradient(160deg, alpha(@accent_color, 0.25), alpha(@accent_color, 0.08));\n    border: 1px solid alpha(@accent_color, 0.15);\n    transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n.store-hero-card:hover {\n    background: linear-gradient(160deg, alpha(@accent_color, 0.35), alpha(@accent_color, 0.12));\n    border-color: alpha(@accent_color, 0.25);\n}\n\n.store-app-card {\n    border-radius: 12px;\n    background: alpha(@text_color, 0.06);\n    border-bottom: 1px solid alpha(@text_color, 0.05);\n    padding: 14px 16px;\n    margin: 4px 8px;\n    transition: background 0.15s ease;\n}\n\n.store-app-card:hover {\n    background: alpha(@text_color, 0.10);\n}\n\n.store-app-icon {\n    border-radius: 14px;\n}\n\n.store-section-title {\n    font-size: 18px;\n    font-weight: bold;\n    margin: 16px 0 8px 0;\n}\n\n/* Store card typography */\n.store-app-name {\n    font-weight: 700;\n    font-size: 15px;\n}\n\n.store-app-developer {\n    font-size: 11px;\n    opacity: 0.5;\n}\n\n.store-app-summary {\n    font-size: 12px;\n    opacity: 0.65;\n}\n\n.store-official-badge {\n    font-size: 11px;\n    font-weight: 600;\n    color: @accent_color;\n}\n\n/* Store Reviews */\n.store-review-card {\n    background-color: alpha(@text_color, 0.05);\n    border-radius: 12px;\n    padding: 12px;\n    border: 1px solid alpha(@text_color, 0.08);\n}\n" }
+
+fn StoreAppInstalledInfo(appId String) Option<String> {
+    return DeskInstalledEntry(appId)
+}
+
+fn StoreAppHeldReason(version String, build String) String {
+    if version != "" return i18n.Fill2(Tr("Version %s requires Sinty OS %s or later"), version, build)
+    return i18n.Fill1(Tr("Requires Sinty OS %s or later"), build)
+}
+
+fn StoreAppSystemUpdateButton() sit.Button {
+    const button = sit.NewButtonWithLabel(Tr("Update Sinty OS"))
+    button.AddCssClass("flat")
+    button.SetValign(sit.Align.Center)
+    discard button.OnClicked(fn() void {
+        SxiClientOpenSystemUpdates()
+    })
+    return button
+}
+
+fn StoreAppInstallPercent(line String) i32 {
+    const end = values.LastIndexOfChar(line, 37, 0)
+    if end <= 0 return -1
+    var start = end
+    while start > 0 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(line, start - 1)))) {
+        start -= 1
+    }
+    if start == end return -1
+    return numeric.ClampInt(numeric.ParseInt(cells.Substring(line, start, end - start)), 0, 100)
+}

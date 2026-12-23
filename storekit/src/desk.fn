@@ -1,0 +1,255 @@
+package storekit
+
+import ed25519
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.streams
+import sinty.values
+import sit
+import sit.gio as gio
+import std.format
+import std.text
+import texts
+
+/// Keeps a mark on a widget.
+fn DeskSetTag(widget sit.WidgetRef, name String, mark String) void { sinty.SetWidgetData(widget, name, mark) }
+
+fn DeskTag(widget sit.WidgetRef, name String) String { cells.OrEmpty(sinty.WidgetData(widget, name)) }
+
+/// Does what a click on the button does.
+fn DeskPress(button sit.Button) void { button.Click() }
+
+fn DeskOpenAppSettings() void { discard sinty.OpenAppSettings("dev.sinty.store") }
+
+fn DeskOpenSettings(page String) void {
+    match sinty.OpenShellSettings(page) {
+        Ok: {}
+        Err(problem): values.Warn("Failed to open settings: " + problem)
+    }
+}
+
+/// Returns the desktop entry of an installed application, also one that cpak exported.
+fn DeskInstalledEntry(appId String) Option<String> {
+    const direct = appId + ".desktop"
+    if DeskHasEntry(direct) return .Some(direct)
+    const suffix = "-" + direct
+    var found Option<String> = .None
+    gio.AppInfoGetAll().Each(fn(index i32, info gio.AppInfo) void capture(suffix, &found) {
+        discard index
+        if found.IsSome() return
+        const id = info.GetId() else { return }
+        if text.StartsWith(id, "cpak-") && text.EndsWith(id, suffix) { found = .Some(text.Copy(id)) }
+    })
+    found
+}
+
+fn DeskHasEntry(id String) bool { gio.NewDesktopAppInfo(id).IsSome() }
+
+fn DeskEntryName(id String) String {
+    const info = gio.NewDesktopAppInfo(id) else { return "" }
+    info.GetName()
+}
+
+fn DeskEntryDisplayName(id String) String {
+    const info = gio.NewDesktopAppInfo(id) else { return "" }
+    info.GetDisplayName()
+}
+
+fn DeskEntryCommand(id String) String {
+    const info = gio.NewDesktopAppInfo(id) else { return "" }
+    cells.OrEmpty(info.GetExecutable())
+}
+
+/// Shows the icon of a desktop entry, or the fallback when it has none.
+fn DeskEntryImage(id String, fallback String) sit.Image {
+    const info = gio.NewDesktopAppInfo(id) else { return namedImage(fallback) }
+    const icon = info.GetIcon() else { return namedImage(fallback) }
+    sit.NewImageFromGicon($icon)
+}
+
+fn namedImage(name String) sit.Image {
+    if name == "" return sit.NewImage()
+    sit.NewImageFromIconName(name)
+}
+
+fn DeskLaunchEntry(id String) Result<bool, values.Fault> {
+    const info = gio.NewDesktopAppInfo(id) else { return .Ok(true) }
+    launchInfo(info)
+}
+
+fn DeskLaunchFile(path String) Result<bool, values.Fault> {
+    const info = gio.NewDesktopAppInfoFromFilename(path) else { return .Ok(true) }
+    launchInfo(info)
+}
+
+fn launchInfo(info gio.AppInfo) Result<bool, values.Fault> {
+    match info.Launch(col.NewVec<String>()) {
+        Ok: .Ok(true)
+        Err(problem): .Err(values.NewFault("GLib.IOError.FAILED", problem.Message))
+    }
+}
+
+/// Starts a program and lets it go; a lowered one runs as background work.
+fn DeskStart(argv cells.List<String>, lowered bool) Result<bool, values.Fault> {
+    const launcher = streams.NewSubprocessLauncher(0)
+    if lowered { launcher.SetNice(19) }
+    const process = launcher.Spawnv(argv) else fault { return .Err(fault) }
+    if lowered { lowerProcess(process) }
+    .Ok(true)
+}
+
+fn lowerProcess(process streams.Subprocess) void {
+    const pid = process.Identifier() else { return }
+    discard sinty.BackgroundWorkForProcess(sinty.ParseInt(pid))
+}
+
+/// Starts a program without its output and runs a callback once it ended. Returns what went wrong when it could not start.
+fn DeskStartAndWait(argv cells.List<String>, $done fn() void) Option<String> {
+    const process = streams.NewSubprocess(argv, streams.StdoutSilence()) else fault { return .Some(text.Copy(fault.Message)) }
+    fibers.Start(fn() void capture($process, $done) {
+        discard process.Wait(streams.NoCancellable())
+        done()
+    })
+    .None
+}
+
+fn DeskRunQuiet(argv cells.List<String>) void {
+    const process = streams.NewSubprocess(argv, streams.StdoutSilence()) else { return }
+    discard process.Wait(streams.NoCancellable())
+}
+
+fn DeskOnPath(program String) bool { gio.FindProgramInPath(program) != "" }
+
+fn DeskProgramPath(program String) Option<String> {
+    const path = gio.FindProgramInPath(program)
+    if path == "" return .None
+    .Some(path)
+}
+
+/// Returns what a program wrote, or nothing when it did not end well.
+fn DeskReadOutput(argv cells.List<String>) Option<String> {
+    const process = streams.NewSubprocess(argv, streams.StdoutPipe() + streams.StderrSilence()) else { return .None }
+    const written = process.Communicate(values.NoOctets(), streams.NoCancellable()) else { return .None }
+    if !process.Successful() return .None
+    .Some(written.Output.Text())
+}
+
+/// Returns what a command line of plain words wrote, or nothing when it did not end well.
+fn DeskReadLines(command String) Option<String> {
+    const words = cells.Texts()
+    const parts = texts.Split(command, 32)
+    var index = 0
+    while index < parts.Len() {
+        if parts.At(index) != "" { words.Add(parts.At(index)) }
+        index += 1
+    }
+    DeskReadOutput(words)
+}
+
+fn DeskMachine() String {
+    const system = gio.Uname() else { return "" }
+    text.Copy(system.Machine)
+}
+
+fn DeskSizeText(octets i64) String { gio.FormatSize(values.UlongOfI64(octets)) }
+
+/// Decodes a picture, scaled to fit a size in pixels or as it is for size 0.
+fn DeskPicture(data values.Octets, size i32) Result<sit.Paintable, values.Fault> {
+    if size <= 0 {
+        const whole = sit.NewTextureFromBytes(data.ToBytes()) else { return .Err(unreadable("screenshot")) }
+        return .Ok(whole.AsPaintable())
+    }
+    const image = sinty.DecodeScaledImage(data.ToBytes(), size, size) else { return .Err(unreadable("icon")) }
+    const texture = sinty.ScaledImageTexture(image) else { return .Err(unreadable("icon")) }
+    .Ok(texture.AsPaintable())
+}
+
+fn unreadable(kind String) values.Fault { values.NewFault("GLib.IOError.INVALID_DATA", "unreadable " + kind) }
+
+/// Draws an SVG for a size in pixels, sharp up to a scale of two.
+fn DeskDrawing(data values.Octets, size i32) sit.Paintable {
+    match sit.NewTextureFromBytesAt(data.ToBytes(), size * 2, size * 2, false) {
+        Ok(texture): texture.AsPaintable()
+        Err(_): sit.NewEmptyPaintable(0, 0)
+    }
+}
+
+/// Tells whether a signature of a message was made with the key.
+fn DeskVerify(key values.Octets, message values.Octets, signature values.Octets) bool {
+    if key.Size() != 32 || signature.Size() != 64 return false
+    ed25519.Verify(key.ToBytes(), message.ToBytes(), signature.ToBytes())
+}
+
+fn DeskFolderNames(path String) cells.List<String> {
+    match values.ListDirectory(path) {
+        Ok(names): names
+        Err(_): cells.Texts()
+    }
+}
+
+/// Returns 1 for a real folder, 2 for anything else that is there and 0 for nothing.
+fn DeskPathKind(path String) i32 {
+    if !values.FileExists(path) return 0
+    if !values.IsDirectory(path) return 2
+    match gio.FileReadLink(path) {
+        Ok(_): 2
+        Err(_): 1
+    }
+}
+
+fn DeskHasSchema(id String) bool { gio.SchemaInstalled(id) }
+
+/// Shows a message in the window of a widget.
+fn DeskToast(widget sit.WidgetRef, message String) void {
+    const root = widget.GetRoot() else { return }
+    const native = root.AsWindow() else { return }
+    const window = sinty.AppWindowOf(native) else { return }
+    window.AddToast(sinty.NewToast(message))
+}
+
+fn DeskKindId(kind sinty.FormFactorKind) String { sinty.FormFactorKindId(kind) }
+
+fn DeskBundledWebApps() String { bundledWebApps() }
+
+/// Makes a welcome page a section of a page, with the icon of an application.
+fn DeskMakeSection(page sinty.WelcomePage, icon String) void {
+    page.SetSection(true)
+    page.SetIconName(icon)
+}
+
+struct onlineState {
+    stopped bool
+}
+
+/// Tells when the network comes and goes, until stopped.
+struct OnlineWatch implements cells.Handle<OnlineWatch> {
+    cell cells.Cell<onlineState>
+    changedEvent cells.Signal<bool>
+
+    fn Clone(self) OnlineWatch { OnlineWatch { cell = self.cell.Clone() changedEvent = self.changedEvent.Clone() } }
+
+    fn Same(self, other OnlineWatch) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Online(self) bool { sinty.NetworkAvailable() }
+
+    fn Changed(self) cells.Signal<bool> { self.changedEvent.Clone() }
+
+    fn Stop(self) void { self.cell.Edit(fn(&state onlineState) void { state.stopped = true }) }
+}
+
+fn NoOnlineWatch() OnlineWatch { OnlineWatch { cell = cells.NullCell<onlineState>() changedEvent = cells.NewSignal<bool>() } }
+
+fn NewOnlineWatch() OnlineWatch {
+    const watch = OnlineWatch { cell = cells.NewCell(onlineState { stopped = false }) changedEvent = cells.NewSignal<bool>() }
+    const kept = watch.Clone()
+    sinty.OnNetworkChanged(fn(online bool) void capture($kept) {
+        if cells.Read<onlineState, bool>(kept.cell, fn(state onlineState) bool { state.stopped }) return
+        kept.changedEvent.Emit(online)
+    })
+    watch
+}

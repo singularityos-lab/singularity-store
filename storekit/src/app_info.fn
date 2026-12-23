@@ -1,0 +1,115 @@
+package storekit
+
+import sinty.cells
+import std.text as strings
+
+struct appInfoData {
+    appId String
+    name String
+    summary String
+    developer String
+    iconUrl Option<String>
+    isInstalled bool
+    versionStr Option<String>
+    description Option<String>
+    category Option<String>
+    permissions cells.List<String>
+    screenshotUrls cells.List<String>
+    source String
+    official bool
+}
+
+struct AppInfo implements cells.Handle<AppInfo> {
+    cell cells.Cell<appInfoData>
+
+    fn Clone(self) AppInfo { AppInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other AppInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn AppId(self) String { cells.Read(self.cell, fn(data appInfoData) String { strings.Copy(data.appId) }) }
+
+    fn SetAppId(self, value String) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.appId = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data appInfoData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Summary(self) String { cells.Read(self.cell, fn(data appInfoData) String { strings.Copy(data.summary) }) }
+
+    fn SetSummary(self, value String) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.summary = strings.Copy(value) }) }
+
+    fn Developer(self) String { cells.Read(self.cell, fn(data appInfoData) String { strings.Copy(data.developer) }) }
+
+    fn SetDeveloper(self, value String) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.developer = strings.Copy(value) }) }
+
+    fn IconUrl(self) Option<String> { cells.Read(self.cell, fn(data appInfoData) Option<String> { cells.CopyOption(data.iconUrl) }) }
+
+    fn SetIconUrl(self, value Option<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.iconUrl = cells.CopyOption(value) }) }
+
+    fn IsInstalled(self) bool { cells.Read(self.cell, fn(data appInfoData) bool { data.isInstalled }) }
+
+    fn SetIsInstalled(self, value bool) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.isInstalled = value }) }
+
+    fn VersionStr(self) Option<String> { cells.Read(self.cell, fn(data appInfoData) Option<String> { cells.CopyOption(data.versionStr) }) }
+
+    fn SetVersionStr(self, value Option<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.versionStr = cells.CopyOption(value) }) }
+
+    fn Description(self) Option<String> { cells.Read(self.cell, fn(data appInfoData) Option<String> { cells.CopyOption(data.description) }) }
+
+    fn SetDescription(self, value Option<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.description = cells.CopyOption(value) }) }
+
+    fn Category(self) Option<String> { cells.Read(self.cell, fn(data appInfoData) Option<String> { cells.CopyOption(data.category) }) }
+
+    fn SetCategory(self, value Option<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.category = cells.CopyOption(value) }) }
+
+    fn Permissions(self) cells.List<String> { cells.Read(self.cell, fn(data appInfoData) cells.List<String> { data.permissions.Clone() }) }
+
+    fn SetPermissions(self, value cells.List<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.permissions = value.Clone() }) }
+
+    fn ScreenshotUrls(self) cells.List<String> { cells.Read(self.cell, fn(data appInfoData) cells.List<String> { data.screenshotUrls.Clone() }) }
+
+    fn SetScreenshotUrls(self, value cells.List<String>) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.screenshotUrls = value.Clone() }) }
+
+    fn Source(self) String { cells.Read(self.cell, fn(data appInfoData) String { strings.Copy(data.source) }) }
+
+    fn SetSource(self, value String) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.source = strings.Copy(value) }) }
+
+    fn Official(self) bool { cells.Read(self.cell, fn(data appInfoData) bool { data.official }) }
+
+    fn SetOfficial(self, value bool) void { self.cell.Edit(fn(&data appInfoData) void capture(value) { data.official = value }) }
+}
+
+fn NoAppInfo() AppInfo { AppInfo { cell = cells.NullCell<appInfoData>() } }
+
+fn appInfoFields() appInfoData {
+
+    appInfoData {
+        appId = ""
+        name = ""
+        summary = ""
+        developer = ""
+        iconUrl = .None
+        isInstalled = false
+        versionStr = .None
+        description = .None
+        category = .None
+        permissions = cells.Texts()
+        screenshotUrls = cells.Texts()
+        source = "flathub"
+        official = false
+    }
+}
+
+fn freshAppInfo() AppInfo {
+
+    AppInfo { cell = cells.NewCell(appInfoFields()) }
+}
+
+fn NewAppInfo() AppInfo {
+    const made = freshAppInfo()
+    made
+}

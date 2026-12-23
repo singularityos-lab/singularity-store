@@ -1,5 +1,5 @@
 # List of source files containing translatable strings.
-src/app.vala
-src/app_info.vala
-src/main.vala
-src/window.vala
+legacy/src/app.vala
+legacy/src/app_info.vala
+legacy/src/main.vala
+legacy/src/window.vala

@@ -1,0 +1,347 @@
+package storekit
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import std.text as strings
+
+struct webEntryData {
+    id String
+    name String
+    url String
+    icon String
+    summary String
+    formFactors String
+    category String
+    pinned bool
+}
+
+struct WebEntry implements cells.Handle<WebEntry> {
+    cell cells.Cell<webEntryData>
+
+    fn Clone(self) WebEntry { WebEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other WebEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Url(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.url) }) }
+
+    fn SetUrl(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.url = strings.Copy(value) }) }
+
+    fn Icon(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.icon) }) }
+
+    fn SetIcon(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.icon = strings.Copy(value) }) }
+
+    fn Summary(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.summary) }) }
+
+    fn SetSummary(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.summary = strings.Copy(value) }) }
+
+    fn FormFactors(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.formFactors) }) }
+
+    fn SetFormFactors(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.formFactors = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data webEntryData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.category = strings.Copy(value) }) }
+
+    fn Pinned(self) bool { cells.Read(self.cell, fn(data webEntryData) bool { data.pinned }) }
+
+    fn SetPinned(self, value bool) void { self.cell.Edit(fn(&data webEntryData) void capture(value) { data.pinned = value }) }
+
+    fn AppId(self) String {
+        return WebCatalogIdPrefix() + self.IdValue()
+    }
+
+    fn Host(self) String {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = appcore.ParseUri(self.Url()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return cells.Or(got.GetHost(), self.Url())
+        }
+        match failure {
+            Some(e): {
+                return self.Url()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Installed(self) bool {
+        return values.FileExists(self.DesktopPath())
+    }
+
+    fn Supports(self, kind sinty.FormFactorKind) bool {
+        for part in cells.Split(self.FormFactors(), ";", 0).Items() {
+            if values.Down(cells.Strip(part)) == DeskKindId(kind) return true
+        }
+        return false
+    }
+
+    fn DesktopPath(self) String {
+        return values.JoinPath([values.UserDataDirectory(), "applications", self.AppId() + ".desktop"])
+    }
+}
+
+fn NoWebEntry() WebEntry { WebEntry { cell = cells.NullCell<webEntryData>() } }
+
+fn webEntryFields() webEntryData {
+
+    webEntryData {
+        id = ""
+        name = ""
+        url = ""
+        icon = ""
+        summary = ""
+        formFactors = ""
+        category = ""
+        pinned = false
+    }
+}
+
+fn freshWebEntry() WebEntry {
+
+    WebEntry { cell = cells.NewCell(webEntryFields()) }
+}
+
+fn NewWebEntry() WebEntry {
+    const made = freshWebEntry()
+    made
+}
+
+struct webCatalogData {
+    entries cells.List<WebEntry>
+    changedEvent cells.Signal<bool>
+}
+
+struct WebCatalog implements cells.Handle<WebCatalog> {
+    cell cells.Cell<webCatalogData>
+
+    fn Clone(self) WebCatalog { WebCatalog { cell = self.cell.Clone() } }
+
+    fn Same(self, other WebCatalog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.List<WebEntry> { cells.Read(self.cell, fn(data webCatalogData) cells.List<WebEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.List<WebEntry>) void { self.cell.Edit(fn(&data webCatalogData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Refresh(self, session appcore.HttpSession) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const message = appcore.NewHttpMessage("GET", WebCatalogRemote())
+            const got = session.SendAndRead(message, streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const bytes = got.Clone()
+            if message.StatusCode() != 200 return
+            const copy = values.NewOctets(bytes.Size() + 1)
+            copy.Write(0, bytes, 0, bytes.Size())
+            if self.Parse(copy.Text()) {
+                self.EmitChanged()
+            }
+            break
+        }
+    }
+
+    fn Parse(self, jsonValue String) bool {
+        const parser = jsondoc.NewParser()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = parser.LoadFromData(jsonValue) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        const root = parser.GetRoot()
+        if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return false
+        const obj = root.GetObject()
+        if !obj.HasMember("apps") return false
+        const next = cells.Handles<WebEntry>()
+        for node in obj.GetArrayMember("apps").GetElements().Items() {
+            if node.GetNodeType() != jsondoc.NodeType.Object continue
+            const o = node.GetObject()
+            const e = NewWebEntry()
+            e.SetIdValue(o.GetStringMemberWithDefault("id", ""))
+            e.SetName(o.GetStringMemberWithDefault("name", ""))
+            e.SetUrl(o.GetStringMemberWithDefault("url", ""))
+            if !WebCatalogValid(e.IdValue()) || e.Name() == "" || !strings.StartsWith(e.Url(), "https://") continue
+            e.SetIcon(o.GetStringMemberWithDefault("icon", ""))
+            e.SetSummary(o.GetStringMemberWithDefault("summary", ""))
+            e.SetFormFactors(o.GetStringMemberWithDefault("form_factors", "desktop;tablet;phone"))
+            e.SetCategory(o.GetStringMemberWithDefault("category", ""))
+            e.SetPinned(o.GetBooleanMemberWithDefault("pinned", false))
+            next.Add(e.Clone())
+        }
+        if next.Size() == 0 return false
+        self.SetEntries(next.Clone())
+        return true
+    }
+
+    fn Ranked(self, kind sinty.FormFactorKind) cells.List<WebEntry> {
+        const list = cells.Handles<WebEntry>()
+        for e in self.Entries().Items() {
+            list.Add(e.Clone())
+        }
+        list.Sort(fn(a WebEntry, b WebEntry) i32 capture(kind) {
+            WebCatalogRank(a, kind) - WebCatalogRank(b, kind)
+        })
+        return list
+    }
+
+    fn Find(self, appId String) WebEntry {
+        for e in self.Entries().Items() {
+            if e.AppId() == appId return e.Clone()
+        }
+        return NoWebEntry()
+    }
+
+    fn Highlights(self, kind sinty.FormFactorKind) cells.List<WebEntry> {
+        const list = cells.Handles<WebEntry>()
+        for e in self.Ranked(kind).Items() {
+            if e.Pinned() && e.Supports(kind) {
+                list.Add(e.Clone())
+            }
+        }
+        return list
+    }
+
+    fn Install(self, entry WebEntry, done SourceFunc, &error Option<String>) void {
+        error = .None
+        const exe = WebCatalogBrowserExecutable()
+        if exe.IsNone() {
+            error = .Some(Tr("Browser is not installed"))
+            return
+        }
+        error = DeskStartAndWait(cells.TextsOf([cells.OrEmpty(exe), "--install-webapp", entry.AppId(), entry.Url(), entry.Name(), entry.FormFactors(), entry.Icon()]), done)
+    }
+
+    fn Uninstall(self, entry WebEntry) void {
+        const exe = WebCatalogBrowserExecutable()
+        if exe.IsNone() return
+        DeskRunQuiet(cells.TextsOf([cells.OrEmpty(exe), "--uninstall-webapp", entry.AppId()]))
+    }
+
+    fn Open(self, entry WebEntry) void {
+        if !values.FileExists(entry.DesktopPath()) return
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = DeskLaunchFile(entry.DesktopPath()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("web app launch: " + e.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn NoWebCatalog() WebCatalog { WebCatalog { cell = cells.NullCell<webCatalogData>() } }
+
+fn webCatalogFields() webCatalogData {
+
+    webCatalogData {
+        entries = cells.Handles<WebEntry>()
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWebCatalog() WebCatalog {
+
+    WebCatalog { cell = cells.NewCell(webCatalogFields()) }
+}
+
+fn NewWebCatalog() WebCatalog {
+    const made = freshWebCatalog()
+    var failure Option<values.Fault> = .None
+    while true {
+        discard made.Parse(DeskBundledWebApps())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn("web catalog: " + e.Message)
+        }
+        None: {}
+    }
+    made
+}
+
+fn WebCatalogIdPrefix() String { "dev.sinty.browser.WebApp_" }
+
+fn WebCatalogRemote() String { "https://raw.githubusercontent.com/singularityos-lab/singularity-store/main/data/webapps.json" }
+
+fn WebCatalogBundled() String { "/dev/sinty/store/webapps.json" }
+
+fn WebCatalogValid(id String) bool {
+    if id == "" || cells.Length(id) > 60 return false
+    for i in range(0, cells.Length(id), 1) {
+        const c = cells.ByteAt(id, i)
+        if !(cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(c))) || c == 95) return false
+    }
+    return true
+}
+
+fn WebCatalogRank(e WebEntry, kind sinty.FormFactorKind) i32 {
+    var r = 0
+    if !e.Supports(kind) {
+        r += 2
+    }
+    if !e.Pinned() {
+        r += 1
+    }
+    return r
+}
+
+fn WebCatalogBrowserExecutable() Option<String> {
+    const exe = DeskEntryCommand("dev.sinty.browser.desktop")
+    if exe != "" {
+        if strings.StartsWith(exe, "/") && values.IsExecutable(exe) return .Some(strings.Copy(exe))
+    }
+    return DeskProgramPath("singularity-browser")
+}

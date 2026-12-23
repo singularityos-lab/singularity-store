@@ -1,0 +1,85 @@
+package storekit
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.values
+import std.testing
+import std.text
+import texts
+
+fn parsed(source String) jsondoc.Object {
+    const parser = jsondoc.NewParser()
+    parser.LoadFromData(source) else fault { panic(fault.Message) }
+    parser.GetRoot().GetObject()
+}
+
+fn words(line String) texts.List { texts.Split(line, 32) }
+
+test "a search asks for applications only after install" {
+    testing.Assert(SearchQueryFor(words("firefox")).IsNone())
+    testing.Assert(SearchQueryFor(words("open firefox")).IsNone())
+    testing.Assert(SearchQueryFor(words("install f")).IsNone())
+    testing.Assert(cells.IsText(SearchQueryFor(words("Install image editor")), "image editor"))
+}
+
+test "a search reply gives five applications, each once" {
+    const reply = "{\"hits\":[{\"app_id\":\"a.A\"},{\"app_id\":\"a.A\"},{\"app_id\":\"\"},{\"name\":\"x\"},{\"app_id\":\"b.B\"}," +
+        "{\"app_id\":\"c.C\"},{\"app_id\":\"d.D\"},{\"app_id\":\"e.E\"},{\"app_id\":\"f.F\"}]}"
+    const ids = SearchReplyIds(reply) else fault { panic(fault.Message) }
+    testing.Equal(ids.Size(), 5)
+    testing.Assert(ids.At(0) == "a.A")
+    testing.Assert(ids.At(4) == "e.E")
+    const none = SearchReplyIds("[]") else fault { panic(fault.Message) }
+    testing.Equal(none.Size(), 0)
+    match SearchReplyIds("{") {
+        Ok(_): panic("a broken reply was read")
+        Err(_): {}
+    }
+}
+
+test "a result is described by summary and developer" {
+    testing.Assert(SearchDescription("Browse", "Someone") == "Browse, Someone")
+    testing.Assert(SearchDescription("", "Someone") == "Someone")
+    testing.Assert(SearchDescription("Browse", "") == "Browse")
+}
+
+test "the badge counts updates and hides at zero" {
+    const shown = BadgeUpdate(3)
+    testing.Assert(shown.At(0).Text() == "application://dev.sinty.store.desktop")
+    testing.Assert(text.Contains(shown.Print(), "'count-visible': <true>"))
+    testing.Assert(text.Contains(shown.Print(), "'count': <int64 3>"))
+    testing.Assert(text.Contains(BadgeUpdate(0).Print(), "'count-visible': <false>"))
+}
+
+test "a catalog signature is refused when anything differs" {
+    const key = values.DecodeBase64("11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=")
+    const signature = values.DecodeBase64("5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==")
+    const nothing = values.NewOctets(0)
+    testing.Assert(DeskVerify(key, nothing, signature))
+    testing.Assert(!DeskVerify(key, values.OctetsOfText("x"), signature))
+    const changed = signature.Copy()
+    changed.Set(0, 0)
+    testing.Assert(!DeskVerify(key, nothing, changed))
+    testing.Assert(!DeskVerify(key, nothing, signature.Slice(0, 63)))
+    testing.Assert(!DeskVerify(key.Slice(0, 31), nothing, signature))
+}
+
+test "a build of the system is six characters with an A" {
+    testing.Assert(SxiClientValidBuild("26A123"))
+    testing.Assert(!SxiClientValidBuild("26B123"))
+    testing.Assert(!SxiClientValidBuild("26A12"))
+    testing.Assert(!SxiClientValidBuild("x6A123"))
+}
+
+test "a native application has an update when a newer release fits" {
+    const base = "{\"installed\":{\"slot\":\"s1\",\"sequence\":4},\"releases\":[{\"slot\":\"s1\",\"arch\":\"amd64\",\"sequence\":4}"
+    testing.Assert(!SxiClientHasUpdate(parsed(base + "]}")))
+    testing.Assert(SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"amd64\",\"sequence\":5}]}")))
+    testing.Assert(!SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"arm64\",\"sequence\":5}]}")))
+    testing.Assert(!SxiClientHasUpdate(parsed("{\"releases\":[]}")))
+}
+
+test "the bundled catalog of web apps is read" {
+    const catalog = parsed(bundledWebApps())
+    testing.Assert(catalog.GetArrayMember("apps").GetLength() > 10)
+}

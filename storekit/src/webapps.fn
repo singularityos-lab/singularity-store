@@ -1,0 +1,280 @@
+package storekit
+
+/// The web apps the Store offers from the first start, before its own catalog is read.
+fn bundledWebApps() String {
+    "{\n" +
+        "  \"version\": 1,\n" +
+        "  \"apps\": [\n" +
+        "    {\n" +
+        "      \"id\": \"netflix\",\n" +
+        "      \"name\": \"Netflix\",\n" +
+        "      \"url\": \"https://www.netflix.com\",\n" +
+        "      \"icon\": \"https://www.netflix.com/favicon.ico\",\n" +
+        "      \"summary\": \"Series, films and documentaries.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"youtube\",\n" +
+        "      \"name\": \"YouTube\",\n" +
+        "      \"url\": \"https://www.youtube.com\",\n" +
+        "      \"icon\": \"https://www.gstatic.com/youtube/img/web/monochrome/logo_512x512.png\",\n" +
+        "      \"summary\": \"Videos, channels and live streams.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"primevideo\",\n" +
+        "      \"name\": \"Prime Video\",\n" +
+        "      \"url\": \"https://www.primevideo.com\",\n" +
+        "      \"icon\": \"https://m.media-amazon.com/images/G/01/digital/video/DVUI/favicons/favicon-196x196.png\",\n" +
+        "      \"summary\": \"Films and series from Amazon.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"disneyplus\",\n" +
+        "      \"name\": \"Disney+\",\n" +
+        "      \"url\": \"https://www.disneyplus.com\",\n" +
+        "      \"icon\": \"https://static-assets.bamgrid.com/product/disneyplus/favicons/msftpwa-512x512-aurora.b544236c6734eb78083b1f4f31d6f873.png\",\n" +
+        "      \"summary\": \"Disney, Pixar, Marvel and Star Wars.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"appletv\",\n" +
+        "      \"name\": \"Apple TV+\",\n" +
+        "      \"url\": \"https://tv.apple.com\",\n" +
+        "      \"icon\": \"https://tv.apple.com/assets/app-icons/pwa-manifest/tv-icon_1024.png\",\n" +
+        "      \"summary\": \"Apple Original series and films.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"spotify\",\n" +
+        "      \"name\": \"Spotify\",\n" +
+        "      \"url\": \"https://open.spotify.com\",\n" +
+        "      \"icon\": \"https://open.spotify.com/favicon.ico\",\n" +
+        "      \"summary\": \"Music and podcasts.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Audio\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"twitch\",\n" +
+        "      \"name\": \"Twitch\",\n" +
+        "      \"url\": \"https://www.twitch.tv\",\n" +
+        "      \"icon\": \"https://www.twitch.tv/apple-touch-icon.png\",\n" +
+        "      \"summary\": \"Live streams of games, music and more.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"raiplay\",\n" +
+        "      \"name\": \"RaiPlay\",\n" +
+        "      \"url\": \"https://www.raiplay.it\",\n" +
+        "      \"icon\": \"https://www.raiplay.it/dl/components/img/logo-app.png\",\n" +
+        "      \"summary\": \"Rai channels live and on demand.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": true,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"mediasetinfinity\",\n" +
+        "      \"name\": \"Mediaset Infinity\",\n" +
+        "      \"url\": \"https://mediasetinfinity.mediaset.it\",\n" +
+        "      \"icon\": \"https://mediasetinfinity.mediaset.it/apple-touch-icon.png\",\n" +
+        "      \"summary\": \"Mediaset channels live and on demand.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"crunchyroll\",\n" +
+        "      \"name\": \"Crunchyroll\",\n" +
+        "      \"url\": \"https://www.crunchyroll.com\",\n" +
+        "      \"icon\": \"https://crunchyroll.com/build/assets/img/pwa/v2/512.png\",\n" +
+        "      \"summary\": \"Anime series and films.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"max\",\n" +
+        "      \"name\": \"Max\",\n" +
+        "      \"url\": \"https://play.max.com\",\n" +
+        "      \"icon\": \"https://www.hbomax.com/dotcom/img/hbomax/apple-touch-icon.png\",\n" +
+        "      \"summary\": \"HBO series, films and more.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"dazn\",\n" +
+        "      \"name\": \"DAZN\",\n" +
+        "      \"url\": \"https://www.dazn.com\",\n" +
+        "      \"icon\": \"https://www.dazn.com/icons/apple-touch-icon-1024x1024.png\",\n" +
+        "      \"summary\": \"Live sport.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"plutotv\",\n" +
+        "      \"name\": \"Pluto TV\",\n" +
+        "      \"url\": \"https://pluto.tv\",\n" +
+        "      \"icon\": \"https://pluto.tv/favicon/og_logo.png\",\n" +
+        "      \"summary\": \"Free live channels and films.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"plex\",\n" +
+        "      \"name\": \"Plex\",\n" +
+        "      \"url\": \"https://app.plex.tv\",\n" +
+        "      \"icon\": \"https://app.plex.tv/desktop/favicon-mask.svg\",\n" +
+        "      \"summary\": \"Your own media library, anywhere.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"youtubemusic\",\n" +
+        "      \"name\": \"YouTube Music\",\n" +
+        "      \"url\": \"https://music.youtube.com\",\n" +
+        "      \"icon\": \"https://www.gstatic.com/youtube/media/ytm/images/applauncher/music_icon_512x512.png\",\n" +
+        "      \"summary\": \"Songs, albums and music videos.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Audio\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"soundcloud\",\n" +
+        "      \"name\": \"SoundCloud\",\n" +
+        "      \"url\": \"https://soundcloud.com\",\n" +
+        "      \"icon\": \"https://soundcloud.com/pwa-round-icon-512x512.png\",\n" +
+        "      \"summary\": \"Music from independent artists.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Audio\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"deezer\",\n" +
+        "      \"name\": \"Deezer\",\n" +
+        "      \"url\": \"https://www.deezer.com\",\n" +
+        "      \"icon\": \"https://cdn-files.dzcdn.net/cache/images/common/favicon/favicon-240x240.bb3a6a29ad16a77f10cb.png\",\n" +
+        "      \"summary\": \"Music streaming.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone;tv\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Audio\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"gmail\",\n" +
+        "      \"name\": \"Gmail\",\n" +
+        "      \"url\": \"https://mail.google.com\",\n" +
+        "      \"icon\": \"https://mail.google.com/favicon.ico\",\n" +
+        "      \"summary\": \"Google mail.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Office\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"googledocs\",\n" +
+        "      \"name\": \"Google Docs\",\n" +
+        "      \"url\": \"https://docs.google.com\",\n" +
+        "      \"icon\": \"https://docs.google.com/favicon.ico\",\n" +
+        "      \"summary\": \"Documents in the browser.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Office\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"notion\",\n" +
+        "      \"name\": \"Notion\",\n" +
+        "      \"url\": \"https://www.notion.so\",\n" +
+        "      \"icon\": \"https://www.notion.com/front-static/logo-ios.png\",\n" +
+        "      \"summary\": \"Notes, docs and projects.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Office\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"whatsapp\",\n" +
+        "      \"name\": \"WhatsApp\",\n" +
+        "      \"url\": \"https://web.whatsapp.com\",\n" +
+        "      \"icon\": \"https://web.whatsapp.com/apple-touch-icon.png\",\n" +
+        "      \"summary\": \"Messages from your phone on the computer.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Network\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"telegram\",\n" +
+        "      \"name\": \"Telegram\",\n" +
+        "      \"url\": \"https://web.telegram.org\",\n" +
+        "      \"icon\": \"https://web.telegram.org/apple-touch-icon.png\",\n" +
+        "      \"summary\": \"Messages and channels.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Network\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"facebook\",\n" +
+        "      \"name\": \"Facebook\",\n" +
+        "      \"url\": \"https://www.facebook.com\",\n" +
+        "      \"icon\": \"https://www.facebook.com/images/fb_icon_325x325.png\",\n" +
+        "      \"summary\": \"Friends, groups and pages.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Network\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"x\",\n" +
+        "      \"name\": \"X\",\n" +
+        "      \"url\": \"https://x.com\",\n" +
+        "      \"icon\": \"https://abs.twimg.com/responsive-web/client-web/icon-ios.77d25eba.png\",\n" +
+        "      \"summary\": \"Posts, news and conversations.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Network\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"instagram\",\n" +
+        "      \"name\": \"Instagram\",\n" +
+        "      \"url\": \"https://www.instagram.com\",\n" +
+        "      \"icon\": \"https://www.instagram.com/static/images/ico/apple-touch-icon-180x180-precomposed.png/c06fdb2357bd.png\",\n" +
+        "      \"summary\": \"Photos, reels and stories from people you follow.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Network\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"tiktok\",\n" +
+        "      \"name\": \"TikTok\",\n" +
+        "      \"url\": \"https://www.tiktok.com\",\n" +
+        "      \"icon\": \"https://sf16-sg.tiktokcdn.com/obj/eden-sg/uvkuhyieh7lpqpbj/pwa/512x512.png\",\n" +
+        "      \"summary\": \"Short videos from creators around the world.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Video\"\n" +
+        "    },\n" +
+        "    {\n" +
+        "      \"id\": \"figma\",\n" +
+        "      \"name\": \"Figma\",\n" +
+        "      \"url\": \"https://www.figma.com\",\n" +
+        "      \"icon\": \"https://static.figma.com/app/icon/2/icon-512-maskable.png\",\n" +
+        "      \"summary\": \"Interface design together.\",\n" +
+        "      \"form_factors\": \"desktop;tablet;phone\",\n" +
+        "      \"pinned\": false,\n" +
+        "      \"category\": \"Graphics\"\n" +
+        "    }\n" +
+        "  ]\n" +
+        "}\n"
+}

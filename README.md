@@ -9,9 +9,7 @@ App store for the Singularity Desktop.
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) >= 0.59
-- [Vala](https://vala.dev/) compiler
-- [Vetro](https://github.com/singularityos-lab/vetro/) compiler
-- GTK4, libgee-0.8, libsoup-3.0, json-glib-1.0
+- [Foundation](https://github.com/foundation-lang) SDK
 - [libsingularity](https://github.com/singularityos-lab/libsingularity)
 
 ## Build & Install

@@ -1,0 +1,87 @@
+package storekit
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.values
+import sit
+
+fn checkInterval() u32 { 21600 }
+
+fn firstCheckDelay() u32 { 30 }
+
+fn dockSettleDelay() u32 { 5 }
+
+/// Shows a count of updates on the Store icon of every dock that listens.
+fn UpdateBadgePublish(count i32) void {
+    const bus = sinty.SessionBus() else { return }
+    bus.Emit("/com/canonical/Unity/LauncherEntry", "com.canonical.Unity.LauncherEntry", "Update", BadgeUpdate(count))
+}
+
+/// Describes a count of updates the way launchers read it.
+fn BadgeUpdate(count i32) sinty.Variant {
+    var state = sinty.NewVariantBuilder("a{sv}")
+    state.AddEntry("count", sinty.VariantInt64(i64.From(count)))
+    state.AddEntry("count-visible", sinty.VariantBool(count > 0))
+    sinty.VariantTuple2(sinty.VariantText(UpdateBadgeDesktopUri()), state.End())
+}
+
+fn UpdateBadgeDesktopUri() String { "application://dev.sinty.store.desktop" }
+
+struct checkerState {
+    lastCount i32
+    checking bool
+    client SxiClient
+}
+
+@threadlocal
+var checker checkerState = checkerState { lastCount = 0 checking = false client = NewSxiClient() }
+
+fn beginCheck() bool {
+    checker.Edit(fn(&state checkerState) bool {
+        if state.checking return false
+        state.checking = true
+        true
+    })
+}
+
+/// Counts the updates of every source and shows the count, unless a count is already going on.
+fn CheckForUpdates() void {
+    if !beginCheck() return
+    fibers.Start(fn() void {
+        const packages = PackageToolUpdateIds().Size()
+        const client = checker.With(fn(state checkerState) SxiClient { state.client.Clone() })
+        if !client.Available() { client.Open() }
+        const count = packages + SxiClientUpdateIds(client.ListAvailable()).Size()
+        checker.Edit(fn(&state checkerState) void capture(count) {
+            state.checking = false
+            state.lastCount = count
+        })
+        UpdateBadgePublish(count)
+    })
+}
+
+fn dockAppeared() void {
+    discard sit.AddTimeoutSeconds(0, dockSettleDelay(), fn() bool {
+        const count = checker.With(fn(state checkerState) i32 { state.lastCount })
+        if count > 0 { UpdateBadgePublish(count) }
+        false
+    })
+}
+
+/// Checks for updates after the desktop settled, then every six hours, and shows the count again when the dock returns.
+fn StartUpdateChecks(bus sinty.Bus) void {
+    discard sit.AddTimeoutSeconds(0, firstCheckDelay(), fn() bool {
+        CheckForUpdates()
+        false
+    })
+    discard sit.AddTimeoutSeconds(0, checkInterval(), fn() bool {
+        CheckForUpdates()
+        true
+    })
+    discard bus.WatchNameWith("dev.sinty.Dock", fn(name String, owner String) void {
+        discard name
+        discard owner
+        dockAppeared()
+    }, fn(name String) void { discard name })
+}

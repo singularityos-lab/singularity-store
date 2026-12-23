@@ -1,0 +1,48 @@
+package storekit
+
+import sinty.cells
+
+struct updateBadgeData {
+    made bool
+}
+
+struct UpdateBadge implements cells.Handle<UpdateBadge> {
+    cell cells.Cell<updateBadgeData>
+
+    fn Clone(self) UpdateBadge { UpdateBadge { cell = self.cell.Clone() } }
+
+    fn Same(self, other UpdateBadge) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoUpdateBadge() UpdateBadge { UpdateBadge { cell = cells.NullCell<updateBadgeData>() } }
+
+fn updateBadgeFields() updateBadgeData {
+
+    updateBadgeData {
+        made = true
+    }
+}
+
+fn freshUpdateBadge() UpdateBadge {
+
+    UpdateBadge { cell = cells.NewCell(updateBadgeFields()) }
+}
+
+fn NewUpdateBadge() UpdateBadge {
+    const made = freshUpdateBadge()
+    made
+}
+
+fn UpdateBadgeDesktopUri() String { "application://dev.sinty.store.desktop" }
+
+fn UpdateBadgeListUpdateIds() cells.List<String> {
+    return PackageToolUpdateIds()
+}
+
+fn UpdateBadgePublish(count i32) void {
+
+}

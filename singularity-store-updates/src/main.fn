@@ -1,0 +1,63 @@
+package main
+
+import linux
+import sinty
+import sit
+import std.io
+import storekit
+
+fn serviceName() String { "dev.sinty.store.Updates" }
+
+fn servicePath() String { "/dev/sinty/store/Updates" }
+
+fn applicationXml() String {
+    "<node><interface name='org.freedesktop.Application'>" +
+        "<method name='Activate'><arg type='a{sv}' name='platform-data' direction='in'/></method>" +
+        "<method name='Open'><arg type='as' name='uris' direction='in'/><arg type='a{sv}' name='platform-data' direction='in'/></method>" +
+        "<method name='ActivateAction'><arg type='s' name='action-name' direction='in'/>" +
+        "<arg type='av' name='parameter' direction='in'/><arg type='a{sv}' name='platform-data' direction='in'/></method>" +
+        "</interface></node>"
+}
+
+fn answer(call sinty.Invocation) void {
+    if call.Method == "Activate" { storekit.CheckForUpdates() }
+    call.ReturnEmpty()
+}
+
+/// Takes the name of the service; false when another one already serves it.
+fn becomePrimary(bus sinty.Bus) Result<bool, String> {
+    const reply = bus.CallSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+        sinty.VariantTuple2(sinty.VariantText(serviceName()), sinty.VariantUint32(4)), 25000) else problem { return .Err(problem) }
+    const outcome = reply.At(0).Uint32()
+    .Ok(outcome == 1 || outcome == 4)
+}
+
+fn main(args [String]) i32 {
+    discard args
+    sinty.LowerProcessPriority()
+    discard linux.IgnoreBrokenPipes()
+    const bus = sinty.SessionBusResult() else problem {
+        discard io.WriteStderrText("Failed to register: " + problem + "\n")
+        return 1
+    }
+    const served = bus.Export(servicePath(), applicationXml(), "org.freedesktop.Application",
+        fn(call sinty.Invocation, parameters sinty.Variant) void {
+            discard parameters
+            answer(call)
+        }) else problem {
+        discard io.WriteStderrText("Failed to register: " + problem + "\n")
+        return 1
+    }
+    const primary = becomePrimary(bus) else problem {
+        discard io.WriteStderrText("Failed to register: " + problem + "\n")
+        return 1
+    }
+    if !primary {
+        discard io.WriteStderrText("Failed to register: Unable to acquire bus name '" + serviceName() + "'\n")
+        return 1
+    }
+    storekit.StartUpdateChecks(bus)
+    while true { discard sit.Iterate(true) }
+    discard served
+    0
+}

@@ -1,0 +1,4 @@
+format foundation.workspace/v1
+member storekit storekit
+member singularity-store singularity-store
+member singularity-store-updates singularity-store-updates

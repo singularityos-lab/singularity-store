@@ -1,0 +1,69 @@
+package storekit
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+
+struct storeWindowData {
+    mainStack Option<sit.Stack>
+    sidebar Option<sinty.AppSidebar>
+}
+
+struct StoreWindow implements cells.Handle<StoreWindow> {
+    native Option<sinty.AppWindow>
+    cell cells.Cell<storeWindowData>
+
+    fn Clone(self) StoreWindow { StoreWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other StoreWindow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppWindow { values.Must(self.native) }
+
+    fn MainStack(self) sit.Stack { cells.Read(self.cell, fn(data storeWindowData) sit.Stack { values.Must(data.mainStack) }) }
+
+    fn SetMainStack(self, value sit.Stack) void { self.cell.Edit(fn(&data storeWindowData) void capture(value) { data.mainStack = .Some(value) }) }
+
+    fn Sidebar(self) sinty.AppSidebar { cells.Read(self.cell, fn(data storeWindowData) sinty.AppSidebar { values.Must(data.sidebar) }) }
+
+    fn SetSidebar(self, value sinty.AppSidebar) void { self.cell.Edit(fn(&data storeWindowData) void capture(value) { data.sidebar = .Some(value) }) }
+}
+
+fn NoStoreWindow() StoreWindow { StoreWindow { native = .None cell = cells.NullCell<storeWindowData>() } }
+
+fn storeWindowFields() storeWindowData {
+
+    storeWindowData {
+        mainStack = .None
+        sidebar = .None
+    }
+}
+
+fn freshStoreWindow() StoreWindow {
+    const base = unported("window.vala", "base widget Singularity.Widgets.Window")
+    StoreWindow { native = .Some(base) cell = cells.NewCell(storeWindowFields()) }
+}
+
+fn NewStoreWindow(app sit.Application) StoreWindow {
+    const made = freshStoreWindow()
+    made.base().Window.SetApplication(app)
+    made.base().SetTitle(Tr("Store"))
+    made.base().Window.SetDefaultSize(1100, 720)
+    made.base().ToolBar().SetIsStatic(true)
+    made.SetSidebar(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_window:21", "NewAppSidebar wants width i32"))
+    const closeAction = sit.NewSimpleAction("close", .None)
+    const owner = made.Clone()
+    const chosen = fn(parameter appcore.Variant) void capture($owner) {
+        owner.base().Window.Close()
+    }
+    discard closeAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAction)
+    made
+}

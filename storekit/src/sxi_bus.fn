@@ -1,0 +1,166 @@
+package storekit
+
+import sinty
+import sinty.cells
+import sinty.collections as col
+import sinty.fibers
+import sinty.jsondoc
+import sinty.values
+import sit
+import std.text
+
+fn sxiName() String { "dev.sinty.SXI1" }
+
+fn sxiPath() String { "/dev/sinty/SXI1" }
+
+struct sxiLink {
+    bus Option<sinty.Bus>
+    owner String
+    followed col.Map<sinty.BackgroundWork>
+}
+
+@threadlocal
+var sxi sxiLink = sxiLink { bus = .None owner = "" followed = col.NewMap<sinty.BackgroundWork>() }
+
+fn sxiBus() Option<sinty.Bus> { sxi.With(fn(state sxiLink) Option<sinty.Bus> { state.bus }) }
+
+fn setSxiOwner(owner String) void { sxi.Edit(fn(&state sxiLink) void capture(owner) { state.owner = text.Copy(owner) }) }
+
+/// Tells whether the daemon of the native applications answers.
+fn SxiReachable() bool { sxi.With(fn(state sxiLink) bool { state.bus.IsSome() && state.owner != "" }) }
+
+struct sxiReply {
+    value Option<sinty.Variant>
+    problem String
+}
+
+fn askSxi(method String, arguments sinty.Variant, limit i32) Result<sinty.Variant, values.Fault> {
+    const bus = sxiBus() else { return .Err(values.NewFault("GLib.IOError.NOT_CONNECTED", "SXI daemon unavailable")) }
+    const reply = fibers.Await<sxiReply>(fn(answer fibers.Answer<sxiReply>) void capture(bus, method, arguments, limit) {
+        const given = answer.Clone()
+        bus.Call(sxiName(), sxiPath(), sxiName(), method, arguments, limit,
+            fn(value Option<sinty.Variant>, problem String) void capture($given) {
+                given.Give(sxiReply { value = sinty.CloneOption<sinty.Variant>(value, fn(kept sinty.Variant) sinty.Variant { kept.Copy() }) problem = text.Copy(problem) })
+            })
+    })
+    const value = reply.value else { return .Err(values.NewFault("GLib.IOError.DBUS_ERROR", reply.problem)) }
+    .Ok(value)
+}
+
+fn sxiLimit() i32 { 25000 }
+
+fn nameOwner(bus sinty.Bus) String {
+    const reply = fibers.Await<sxiReply>(fn(answer fibers.Answer<sxiReply>) void capture(bus) {
+        const given = answer.Clone()
+        bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner",
+            sinty.VariantTuple1(sinty.VariantText(sxiName())), sxiLimit(),
+            fn(value Option<sinty.Variant>, problem String) void capture($given) {
+                given.Give(sxiReply { value = sinty.CloneOption<sinty.Variant>(value, fn(kept sinty.Variant) sinty.Variant { kept.Copy() }) problem = text.Copy(problem) })
+            })
+    })
+    const value = reply.value else { return "" }
+    value.At(0).Text()
+}
+
+/// Asks the bus to start the daemon, as a proxy does when it is made.
+fn startSxi(bus sinty.Bus) void {
+    discard fibers.Await<bool>(fn(answer fibers.Answer<bool>) void capture(bus) {
+        const given = answer.Clone()
+        bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName",
+            sinty.VariantTuple2(sinty.VariantText(sxiName()), sinty.VariantUint32(0)), sxiLimit(),
+            fn(value Option<sinty.Variant>, problem String) void capture($given) { given.Give(value.IsSome() && problem == "") })
+    })
+}
+
+/// Connects to the daemon and hands its signals to the client.
+fn SxiConnect(client SxiClient) void {
+    if sxiBus().IsSome() return
+    const session = cells.IsText(values.EnvironmentText("SXI_BUS"), "session")
+    const bus = (sinty.SessionBus() if session else sinty.SystemBus()) else {
+        values.Debug("SXI daemon unavailable: no bus")
+        return
+    }
+    sxi.Edit(fn(&state sxiLink) void capture(bus) { state.bus = .Some(bus) })
+    const told = client.Clone()
+    discard bus.Subscribe(sxiName(), sxiName(), "Changed", sxiPath(), "", fn(sender String, parameters sinty.Variant) void capture($told) {
+        discard sender
+        discard parameters
+        told.EmitChanged()
+    })
+    const moved = client.Clone()
+    discard bus.Subscribe(sxiName(), sxiName(), "Progress", sxiPath(), "", fn(sender String, parameters sinty.Variant) void capture($moved) {
+        discard sender
+        moved.EmitProgress(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Int64(), parameters.At(3).Int64())
+    })
+    const ended = client.Clone()
+    discard bus.Subscribe(sxiName(), sxiName(), "Finished", sxiPath(), "", fn(sender String, parameters sinty.Variant) void capture($ended) {
+        discard sender
+        const id = parameters.At(0).Text()
+        sxiUnfollow(id)
+        ended.EmitFinished(id, parameters.At(1).Text())
+    })
+    const watched = client.Clone()
+    discard bus.Subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "/org/freedesktop/DBus", sxiName(),
+        fn(sender String, parameters sinty.Variant) void capture($watched) {
+            discard sender
+            setSxiOwner(parameters.At(2).Text())
+            watched.EmitChanged()
+        })
+    startSxi(bus)
+    setSxiOwner(nameOwner(bus))
+}
+
+/// Returns a list of the daemon, or the missing array when it does not answer.
+fn SxiList(method String) jsondoc.Array {
+    if !SxiReachable() return jsondoc.NoArray()
+    const reply = askSxi(method, sinty.VariantTuple0(), sxiLimit()) else fault {
+        values.Warn("SXI " + method + ": " + fault.Message)
+        return jsondoc.NoArray()
+    }
+    const parser = jsondoc.NewParser()
+    parser.LoadFromData(reply.At(0).Text()) else fault {
+        values.Warn("SXI " + method + ": " + fault.Message)
+        return jsondoc.NoArray()
+    }
+    const root = parser.GetRoot()
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return jsondoc.NewArray()
+    root.GetArray()
+}
+
+/// Asks the daemon to read its feeds again.
+fn SxiRefresh() Result<bool, values.Fault> {
+    if !SxiReachable() return .Ok(true)
+    askSxi("Refresh", sinty.VariantTuple0(), 180000) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+/// Asks the daemon for a change of one application, such as Install or Remove.
+fn SxiChange(method String, appId String) Result<bool, values.Fault> {
+    askSxi(method, sinty.VariantTuple1(sinty.VariantText(appId)), sxiLimit()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+/// Tells the daemon whether the progress bar of a change is in view, so it works at normal priority only then.
+fn SxiFollow(appId String, bar sit.WidgetRef) void {
+    sxiUnfollow(appId)
+    const work = sinty.ObserveBackgroundWork()
+    const id = text.Copy(appId)
+    work.FollowWatched(bar, fn(shown bool) void capture($id) {
+        const bus = sxiBus() else { return }
+        bus.Call(sxiName(), sxiPath(), sxiName(), "Follow", sinty.VariantTuple2(sinty.VariantText(id), sinty.VariantBool(shown)), sxiLimit(),
+            fn(value Option<sinty.Variant>, problem String) void {
+                discard value
+                discard problem
+            })
+    })
+    var pending Option<sinty.BackgroundWork> = .Some(work)
+    sxi.Edit(fn(&state sxiLink) void capture(appId, &pending) {
+        const moved = replace pending with .None else { return }
+        state.followed.Set(appId, $moved)
+    })
+}
+
+fn sxiUnfollow(appId String) void {
+    const found = sxi.Edit(fn(&state sxiLink) Option<sinty.BackgroundWork> capture(appId) { state.followed.Remove(appId) }) else { return }
+    found.Finish()
+}

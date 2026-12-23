@@ -1,0 +1,28 @@
+package storekit
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+fn IconPaintableFromBytes(bytes values.Octets, size i32) Result<sit.Paintable, values.Fault> {
+    if IsSvg(bytes) return .Ok(DeskDrawing(bytes))
+    const got = DeskPicture(bytes, size) else fault { return .Err(fault) }
+    return .Ok(got)
+}
+
+fn ScreenshotTextureFromBytes(bytes values.Octets) Result<sit.Paintable, values.Fault> {
+    const got = DeskPicture(bytes, 0) else fault { return .Err(fault) }
+    return .Ok(got)
+}
+
+fn IsSvg(bytes values.Octets) bool {
+    const data = bytes.Clone()
+    const n = numeric.MinInt(data.Size(), 512)
+    const head = cells.NewWriter()
+    for i in range(0, n, 1) {
+        head.Append(values.ByteText(data.At(i)))
+    }
+    return strings.Contains(head.Text(), "<svg")
+}

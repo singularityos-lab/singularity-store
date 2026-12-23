@@ -1,0 +1,426 @@
+package storekit
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.values
+import std.format
+import std.text as strings
+
+struct packageToolData {
+    made bool
+}
+
+struct PackageTool implements cells.Handle<PackageTool> {
+    cell cells.Cell<packageToolData>
+
+    fn Clone(self) PackageTool { PackageTool { cell = self.cell.Clone() } }
+
+    fn Same(self, other PackageTool) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPackageTool() PackageTool { PackageTool { cell = cells.NullCell<packageToolData>() } }
+
+fn packageToolFields() packageToolData {
+
+    packageToolData {
+        made = true
+    }
+}
+
+fn freshPackageTool() PackageTool {
+
+    PackageTool { cell = cells.NewCell(packageToolFields()) }
+}
+
+fn NewPackageTool() PackageTool {
+    const made = freshPackageTool()
+    made
+}
+
+fn PackageToolOriginValue() String { "flatpak/flathub/" }
+
+fn PackageToolFlatpak() String { "flatpak/" }
+
+@threadlocal
+var packageToolOriginsKept cells.Map<String, String> = cells.NullMap<String, String>()
+
+fn PackageToolOrigins() cells.Map<String, String> { packageToolOriginsKept.With(fn(value cells.Map<String, String>) cells.Map<String, String> { value.Clone() }) }
+
+fn SetPackageToolOrigins(fresh cells.Map<String, String>) void {
+    packageToolOriginsKept.Edit(fn(&value cells.Map<String, String>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var packageToolSourcesKept cells.Map<String, jsondoc.Object> = cells.NullMap<String, jsondoc.Object>()
+
+fn PackageToolSources() cells.Map<String, jsondoc.Object> { packageToolSourcesKept.With(fn(value cells.Map<String, jsondoc.Object>) cells.Map<String, jsondoc.Object> { value.Clone() }) }
+
+fn SetPackageToolSources(fresh cells.Map<String, jsondoc.Object>) void {
+    packageToolSourcesKept.Edit(fn(&value cells.Map<String, jsondoc.Object>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var packageToolProbedKept i32 = -1
+
+fn PackageToolProbed() i32 { packageToolProbedKept.With(fn(value i32) i32 { value }) }
+
+fn SetPackageToolProbed(fresh i32) void {
+    packageToolProbedKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var packageToolCapabilitiesKept cells.List<String> = cells.Texts()
+
+fn PackageToolCapabilities() cells.List<String> { packageToolCapabilitiesKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn SetPackageToolCapabilities(fresh cells.List<String>) void {
+    packageToolCapabilitiesKept.Edit(fn(&value cells.List<String>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var packageToolRequestedKept cells.Map<String, String> = cells.NullMap<String, String>()
+
+fn PackageToolRequested() cells.Map<String, String> { packageToolRequestedKept.With(fn(value cells.Map<String, String>) cells.Map<String, String> { value.Clone() }) }
+
+fn SetPackageToolRequested(fresh cells.Map<String, String>) void {
+    packageToolRequestedKept.Edit(fn(&value cells.Map<String, String>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn PackageToolCpak() bool {
+    if PackageToolProbed() >= 0 return PackageToolProbed() == 1
+    if PackageToolProbed() < 0 {
+        SetPackageToolProbed(1 if PackageToolProbe() else 0)
+    }
+    return PackageToolProbed() == 1
+}
+
+fn PackageToolRunJson(argv cells.List<String>) jsondoc.Node {
+    const outStr = DeskReadOutput(argv)
+    if outStr.IsNone() return jsondoc.NoNode()
+    var failure Option<values.Fault> = .None
+    while true {
+        const parser = jsondoc.NewParser()
+        const got = parser.LoadFromData(cells.OrEmpty(outStr)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return parser.GetRoot()
+    }
+    match failure {
+        Some(e): {
+            return jsondoc.NoNode()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn PackageToolProbe() bool {
+    const root = PackageToolRunJson(cells.TextsOf(["cpak", "capabilities", "--json"]))
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return false
+    const caps = root.GetObject().GetArrayMember("capabilities")
+    if caps.IsNull() return false
+    const have = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    const have2 = have.Clone()
+    caps.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($have2) {
+        have2.Get().Add(cells.OrEmpty(node.GetString()))
+    })
+    SetPackageToolCapabilities(have.Get().Copy())
+    if !(have.Get().Contains("flatpak-install") && have.Get().Contains("flatpak-update") && have.Get().Contains("list-json") && have.Get().Contains("update-check") && have.Get().Contains("json-progress")) return false
+    if !PackageToolHasFlatpak() return true
+    const doctor = PackageToolRunJson(cells.TextsOf(["cpak", "doctor", "--json"]))
+    return !doctor.IsNull() && doctor.GetNodeType() == jsondoc.NodeType.Object && doctor.GetObject().GetBooleanMemberWithDefault("ready", false)
+}
+
+fn PackageToolHasFlatpak() bool {
+    return DeskOnPath("flatpak")
+}
+
+fn PackageToolLegacy(appId String) bool {
+    return !PackageToolCpak() || PackageToolHasFlatpak() && PackageToolFlatpakIds().Contains(appId)
+}
+
+fn PackageToolFlatpakIds() cells.List<String> {
+    return PackageToolLinesOf("flatpak --user list --app --columns=application")
+}
+
+fn PackageToolOrigin(appId String) String {
+    const known = PackageToolOrigins().Get(appId) if !PackageToolOrigins().IsNull() else .None
+    return cells.Or(known, PackageToolOriginValue() + appId)
+}
+
+fn PackageToolAppOf(origin String) Option<String> {
+    if !strings.StartsWith(origin, PackageToolFlatpak()) return .None
+    const parts = cells.Split(cells.Substring(origin, cells.Length(PackageToolFlatpak()), -1), "/", 0)
+    return .Some(parts.At(1)) if parts.Size() == 2 && parts.At(0) != "" && parts.At(1) != "" else .None
+}
+
+fn PackageToolIdOf(app jsondoc.Object) Option<String> {
+    const origin = values.Down(app.GetStringMemberWithDefault("origin", ""))
+    const id = PackageToolAppOf(origin)
+    if id.IsNone() return .None
+    const name = app.GetStringMemberWithDefault("name", "")
+    const result Option<String> = .Some(strings.Copy(name)) if cells.IsText(id, values.Down(name)) else cells.CopyOption(id)
+    PackageToolRememberOrigin(cells.OrEmpty(result), origin)
+    return result
+}
+
+fn PackageToolRememberOrigin(appId String, origin String) void {
+    if PackageToolOrigins().IsNull() {
+        SetPackageToolOrigins(cells.TextTable())
+    }
+    PackageToolOrigins().Set(appId, strings.Copy(origin))
+}
+
+fn PackageToolManagesSources() bool {
+    return PackageToolCpak() && PackageToolCapabilities().Contains("flatpak-remotes")
+}
+
+fn PackageToolSourcesKey() String {
+    if !PackageToolManagesSources() return ""
+    const root = PackageToolRunJson(cells.TextsOf(["cpak", "remote", "list", "--json"]))
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return ""
+    const key = cells.NewWriter()
+    const key2 = key.Clone()
+    root.GetArray().ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($key2) {
+        const remote = node.GetObject()
+        if remote.IsNull() || remote.GetBooleanMemberWithDefault("builtin", false) return
+        key2.Append(remote.GetStringMemberWithDefault("name", "") + " " + remote.GetStringMemberWithDefault("url", "") + "\n")
+    })
+    return key.Text()
+}
+
+fn PackageToolSourceApps() cells.List<jsondoc.Object> {
+    const apps = cells.NewList<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() }, fn(left jsondoc.Object, right jsondoc.Object) bool { false })
+    const found = cells.TextMap<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() })
+    if !PackageToolManagesSources() return apps
+    const root = PackageToolRunJson(cells.TextsOf(["cpak", "remote", "list", "--json"]))
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return apps
+    const found3 = found.Clone()
+    const apps3 = apps.Clone()
+    root.GetArray().ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($found3, $apps3) {
+        const remote = node.GetObject()
+        if remote.IsNull() || remote.GetBooleanMemberWithDefault("builtin", false) return
+        const name = remote.GetStringMemberWithDefault("name", "")
+        const title = remote.GetStringMemberWithDefault("title", name)
+        const listed = PackageToolRunJson(cells.TextsOf(["cpak", "remote", "apps", strings.Copy(name), "--json"]))
+        if listed.IsNull() || listed.GetNodeType() != jsondoc.NodeType.Array return
+        const found2 = found3.Clone()
+        const title2 = strings.Copy(title)
+        const apps2 = apps3.Clone()
+        listed.GetArray().ForeachElement(fn(b jsondoc.Array, j u32, item jsondoc.Node) void capture($found2, $title2, $apps2) {
+            const app = item.GetObject()
+            if app.IsNull() return
+            const id = app.GetStringMemberWithDefault("id", "")
+            if id == "" || found2.Has(id) return
+            app.SetStringMember("source_title", title2)
+            found2.Set(id, app.Clone())
+            apps2.Add(app.Clone())
+            PackageToolRememberOrigin(id, app.GetStringMemberWithDefault("origin", PackageToolOriginValue() + values.Down(id)))
+        })
+    })
+    SetPackageToolSources(found.Clone())
+    return apps
+}
+
+fn PackageToolSourceOf(appId String) jsondoc.Object {
+    const app = values.ValueOr<jsondoc.Object>(PackageToolSources().Get(appId), jsondoc.NoObject()) if !PackageToolSources().IsNull() else jsondoc.NoObject()
+    return app
+}
+
+fn PackageToolRequestedPermissions(appId String) Option<String> {
+    return PackageToolRequested().Get(appId) if !PackageToolRequested().IsNull() else .None
+}
+
+fn PackageToolCanApprove() bool {
+    return PackageToolCapabilities().Contains("update-approve-permissions")
+}
+
+fn PackageToolEnsureRemote() void {
+    if PackageToolCpak() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = DeskStart(cells.TextsOf(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]), false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn("flathub remote-add: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn PackageToolInstallArgv(appId String) cells.List<String> {
+    const source = PackageToolSourceOf(appId) if PackageToolCpak() else jsondoc.NoObject()
+    if !source.IsNull() {
+        var argv = cells.TextsOf(["cpak", "install", "--flatpak", strings.Copy(appId), "--flatpak-remote", source.GetStringMemberWithDefault("remote", "")])
+        const branch = source.GetStringMemberWithDefault("branch", "")
+        if branch != "" {
+            argv.Add("--branch")
+            argv.Add(strings.Copy(branch))
+        }
+        argv.Add("--json-progress")
+        argv.Add("-y")
+        return argv.Copy()
+    }
+    if PackageToolCpak() return cells.TextsOf(["cpak", "install", "--flatpak", strings.Copy(appId), "--json-progress", "-y"])
+    return cells.TextsOf(["flatpak", "--user", "install", "-y", "--noninteractive", "flathub", strings.Copy(appId)])
+}
+
+fn PackageToolRemoveArgv(appId String) cells.List<String> {
+    if !PackageToolLegacy(appId) return cells.TextsOf(["cpak", "remove", PackageToolOrigin(appId)])
+    return cells.TextsOf(["flatpak", "--user", "uninstall", "-y", strings.Copy(appId)])
+}
+
+fn PackageToolUpdateArgv(appId String) cells.List<String> {
+    if !PackageToolLegacy(appId) && PackageToolCanApprove() && !PackageToolRequestedPermissions(appId).IsNone() return cells.TextsOf(["cpak", "update", PackageToolOrigin(appId), "--json-progress", "--approve-permissions"])
+    if !PackageToolLegacy(appId) return cells.TextsOf(["cpak", "update", PackageToolOrigin(appId), "--json-progress", "-n"])
+    return cells.TextsOf(["flatpak", "--user", "update", "-y", strings.Copy(appId)])
+}
+
+fn PackageToolUpdateAllArgv(useCpak bool, approve bool) cells.List<String> {
+    if useCpak && approve && PackageToolCanApprove() return cells.TextsOf(["cpak", "update", "--json-progress", "--approve-permissions"])
+    if useCpak return cells.TextsOf(["cpak", "update", "--json-progress", "-n"])
+    return cells.TextsOf(["flatpak", "--user", "update", "-y"])
+}
+
+fn PackageToolUpdateAllTools() cells.List<bool> {
+    if !PackageToolCpak() return values.FlagsOf([false])
+    if PackageToolHasFlatpak() return values.FlagsOf([true, false])
+    return values.FlagsOf([true])
+}
+
+fn PackageToolRunArgv(appId String) cells.List<String> {
+    if !PackageToolLegacy(appId) return cells.TextsOf(["cpak", "run", PackageToolOrigin(appId)])
+    return cells.TextsOf(["flatpak", "run", strings.Copy(appId)])
+}
+
+fn PackageToolLinesOf(cmd String) cells.List<String> {
+    const outStr = DeskReadLines(cmd)
+    var ids = cells.Texts()
+    if outStr.IsNone() return ids.Copy()
+    for line in cells.Split(cells.OrEmpty(outStr), "\n", 0).Items() {
+        const id = cells.Strip(line)
+        if id != "" && !ids.Contains(id) {
+            ids.Add(strings.Copy(id))
+        }
+    }
+    return ids.Copy()
+}
+
+fn PackageToolInstalledIds() cells.List<String> {
+    if !PackageToolCpak() return PackageToolLinesOf("flatpak --user list --columns=application")
+    const ids = values.NewVar<cells.List<String>>(PackageToolFlatpakIds() if PackageToolHasFlatpak() else cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    const root = PackageToolRunJson(cells.TextsOf(["cpak", "list", "--json"]))
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return ids.Get().Copy()
+    const ids2 = ids.Clone()
+    root.GetArray().ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($ids2) {
+        const app = node.GetObject()
+        if app.IsNull() || !app.HasMember("flatpak") || app.GetNullMember("flatpak") return
+        if app.HasMember("pulled_in") && app.GetBooleanMember("pulled_in") return
+        const id = PackageToolIdOf(app)
+        if !id.IsNone() && !ids2.Get().Contains(cells.OrEmpty(id)) {
+            ids2.Get().Add(cells.OrEmpty(id))
+        }
+    })
+    return ids.Get().Copy()
+}
+
+fn PackageToolUpdateIds() cells.List<String> {
+    if !PackageToolCpak() return PackageToolLinesOf("flatpak --user remote-ls --updates --columns=application")
+    const ids = values.NewVar<cells.List<String>>(PackageToolLinesOf("flatpak --user remote-ls --updates --columns=application") if PackageToolHasFlatpak() else cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    SetPackageToolRequested(cells.TextTable())
+    const root = PackageToolRunJson(cells.TextsOf(["cpak", "update", "--check", "--json"]))
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return ids.Get().Copy()
+    const ids2 = ids.Clone()
+    root.GetArray().ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($ids2) {
+        const r = node.GetObject()
+        if r.IsNull() || r.GetStringMemberWithDefault("status", "") != "available" return
+        const id = PackageToolIdOf(r)
+        if id.IsNone() || ids2.Get().Contains(cells.OrEmpty(id)) return
+        ids2.Get().Add(cells.OrEmpty(id))
+        const member = r.GetMember("permission_additions")
+        if member.IsNull() || member.GetNodeType() != jsondoc.NodeType.Array return
+        const additions = member.GetArray()
+        if additions.GetLength() == 0 return
+        const names = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+        const names2 = names.Clone()
+        additions.ForeachElement(fn(b jsondoc.Array, j u32, item jsondoc.Node) void capture($names2) {
+            names2.Get().Add(cells.OrEmpty(item.GetString()))
+        })
+        PackageToolRequested().Set(cells.OrEmpty(id), cells.Join(", ", names.Get()))
+    })
+    return ids.Get().Copy()
+}
+
+fn PackageToolProgressPercent(line String, &error Option<String>, &status Option<String>) i32 {
+    error = .None
+    status = .None
+    if !strings.StartsWith(line, "{") return -1
+    var failure Option<values.Fault> = .None
+    while true {
+        const parser = jsondoc.NewParser()
+        const got = parser.LoadFromData(line) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const ev = parser.GetRoot().GetObject()
+        const phase = ev.GetStringMemberWithDefault("phase", "")
+        if phase == "done" {
+            const msg = ev.GetStringMemberWithDefault("error", "")
+            if msg != "" {
+                error = .Some(strings.Copy(msg))
+            }
+            return 100
+        }
+        const total = ev.GetIntMemberWithDefault("objects_total", 0)
+        const done = ev.GetIntMemberWithDefault("objects_done", 0)
+        const percent = 0 if total <= 0 else values.IntOfI64(values.ClampI64(done * 100 / total, 0, 100))
+        status = .Some(PackageToolProgressStatus(phase, ev.GetStringMemberWithDefault("ref", ""), done, total, ev.GetIntMemberWithDefault("bytes_done", 0)))
+        return percent
+    }
+    match failure {
+        Some(e): {
+            return -1
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn PackageToolProgressStatus(phase String, ref String, done i64, total i64, bytes i64) String {
+    var what Option<String> = .None
+    if phase == "resolve" {
+        what = .Some(Tr("Resolving"))
+    }
+    if phase == "download" {
+        what = .Some(Tr("Downloading"))
+    }
+    if phase == "install" {
+        what = .Some(Tr("Installing"))
+    }
+    if phase != "resolve" && phase != "download" && phase != "install" {
+        what = .Some(strings.Copy(phase))
+    }
+    const parts = cells.NewWriterWith(cells.OrEmpty(what))
+    if ref != "" {
+        parts.Append(" " + ref)
+    }
+    if total > 0 {
+        parts.Append(" " + format.I64(done) + "/" + format.I64(total))
+    }
+    if bytes > 0 {
+        parts.Append(" " + DeskSizeText(bytes))
+    }
+    return parts.Text()
+}

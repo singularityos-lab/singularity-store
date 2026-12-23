@@ -1,0 +1,266 @@
+package storekit
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.platform
+import sinty.values
+import sit
+import std.text as strings
+
+struct sxiClientProgress {
+    appId String
+    stage String
+    done i64
+    total i64
+}
+
+struct sxiClientFinished {
+    appId String
+    error String
+}
+
+struct sxiClientData {
+    changedEvent cells.Signal<bool>
+    progressEvent cells.Signal<sxiClientProgress>
+    finishedEvent cells.Signal<sxiClientFinished>
+}
+
+struct SxiClient implements cells.Handle<SxiClient> {
+    cell cells.Cell<sxiClientData>
+
+    fn Clone(self) SxiClient { SxiClient { cell = self.cell.Clone() } }
+
+    fn Same(self, other SxiClient) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnProgress(self, $handler fn(String, String, i64, i64) void) u64 { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Connect(fn(value sxiClientProgress) void capture($handler) { handler(value.appId, value.stage, value.done, value.total) }) }
+
+    fn EmitProgress(self, appId String, stage String, done i64, total i64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Emit(sxiClientProgress { appId = strings.Copy(appId) stage = strings.Copy(stage) done = done total = total }) }
+
+    fn ForgetProgress(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Disconnect(id) }
+
+    fn OnFinished(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Connect(fn(value sxiClientFinished) void capture($handler) { handler(value.appId, value.error) }) }
+
+    fn EmitFinished(self, appId String, error String) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Emit(sxiClientFinished { appId = strings.Copy(appId) error = strings.Copy(error) }) }
+
+    fn ForgetFinished(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Available(self) bool {
+        return false
+    }
+
+    fn Open(self) void {
+
+    }
+
+    fn ListAvailable(self) jsondoc.Array {
+        return jsondoc.NoArray()
+    }
+
+    fn ListInstalled(self) jsondoc.Array {
+        return jsondoc.NoArray()
+    }
+
+    fn Refresh(self) Result<bool, values.Fault> {
+        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
+    }
+
+    fn Follow(self, appId String, bar sit.WidgetRef) void {
+
+    }
+
+    fn Install(self, appId String) Result<bool, values.Fault> {
+        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
+    }
+
+    fn Remove(self, appId String) Result<bool, values.Fault> {
+        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
+    }
+}
+
+fn NoSxiClient() SxiClient { SxiClient { cell = cells.NullCell<sxiClientData>() } }
+
+fn sxiClientFields() sxiClientData {
+
+    sxiClientData {
+        changedEvent = cells.NewSignal<bool>()
+        progressEvent = cells.NewSignal<sxiClientProgress>()
+        finishedEvent = cells.NewSignal<sxiClientFinished>()
+    }
+}
+
+fn freshSxiClient() SxiClient {
+
+    SxiClient { cell = cells.NewCell(sxiClientFields()) }
+}
+
+fn NewSxiClient() SxiClient {
+    const made = freshSxiClient()
+    made
+}
+
+fn SxiClientBusName() String { "dev.sinty.SXI1" }
+
+fn SxiClientObjectPath() String { "/dev/sinty/SXI1" }
+
+@threadlocal
+var sxiClientSystemBuildValueKept Option<String> = .None
+
+fn SxiClientSystemBuildValue() Option<String> { sxiClientSystemBuildValueKept.With(fn(value Option<String>) Option<String> { cells.CopyOption(value) }) }
+
+fn SetSxiClientSystemBuildValue(fresh Option<String>) void {
+    sxiClientSystemBuildValueKept.Edit(fn(&value Option<String>) void capture(fresh) { value = cells.CopyOption(fresh) })
+}
+
+fn SxiClientSystemBuild() String {
+    if SxiClientSystemBuildValue().IsNone() {
+        const build = platform.OsInfo("BUILD_ID")
+        SetSxiClientSystemBuildValue(cells.CopyOption(build) if !build.IsNone() && SxiClientValidBuild(cells.OrEmpty(build)) else .Some(""))
+    }
+    return cells.OrEmpty(SxiClientSystemBuildValue())
+}
+
+fn SxiClientValidBuild(build String) bool {
+    if cells.Length(build) != 6 || cells.ByteAt(build, 2) != 65 return false
+    for i in range(0, 6, 1) {
+        if i != 2 && !cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(build, i)))) return false
+    }
+    return true
+}
+
+fn SxiClientRunsHere(release jsondoc.Object) bool {
+    const need = release.GetStringMemberWithDefault("min_os", "")
+    const have = SxiClientSystemBuild()
+    if need == "" || have == "" return true
+    return strings.Compare(strings.Copy(have), strings.Copy(need)) >= 0
+}
+
+fn SxiClientInstalledSequence(app jsondoc.Object, &arch String) i64 {
+    arch = ""
+    if !app.HasMember("installed") || !app.HasMember("releases") return 0
+    const installed = app.GetObjectMember("installed")
+    if installed.IsNull() return 0
+    const slot = installed.GetStringMemberWithDefault("slot", "")
+    const releases = app.GetArrayMember("releases")
+    var i u32 = 0
+    while i < releases.GetLength() {
+        const r = releases.GetObjectElement(i)
+        if r.GetStringMemberWithDefault("slot", "") == slot {
+            arch = r.GetStringMemberWithDefault("arch", "")
+        }
+        i = values.AddU32(i, 1)
+    }
+    return installed.GetIntMemberWithDefault("sequence", 0)
+}
+
+fn SxiClientHasUpdate(app jsondoc.Object) bool {
+    if !app.HasMember("installed") || !app.HasMember("releases") return false
+    var arch Option<String> = .None
+    var result String = ""
+    const outcome = SxiClientInstalledSequence(app, &result)
+    arch = .Some(strings.Copy(result))
+    const current = outcome
+    const releases = app.GetArrayMember("releases")
+    var i u32 = 0
+    while i < releases.GetLength() {
+        const r = releases.GetObjectElement(i)
+        if !cells.IsText(arch, "") && !cells.IsText(arch, r.GetStringMemberWithDefault("arch", "")) {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        if !SxiClientRunsHere(r) {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        if r.GetIntMemberWithDefault("sequence", 0) > current return true
+        i = values.AddU32(i, 1)
+    }
+    return false
+}
+
+fn SxiClientNeedsSystem(app jsondoc.Object, &version String) String {
+    version = ""
+    if !app.HasMember("releases") return ""
+    var arch Option<String> = .None
+    var result String = ""
+    const outcome = SxiClientInstalledSequence(app, &result)
+    arch = .Some(strings.Copy(result))
+    const current = outcome
+    if cells.IsText(arch, "") {
+        arch = .Some(SxiClientNativeArch())
+    }
+    const releases = app.GetArrayMember("releases")
+    var newest = jsondoc.NoObject()
+    var i u32 = 0
+    while i < releases.GetLength() {
+        const r = releases.GetObjectElement(i)
+        if !cells.IsText(arch, r.GetStringMemberWithDefault("arch", "")) {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        if newest.IsNull() || r.GetIntMemberWithDefault("sequence", 0) > newest.GetIntMemberWithDefault("sequence", 0) {
+            newest = r.Clone()
+        }
+        i = values.AddU32(i, 1)
+    }
+    if newest.IsNull() || newest.GetIntMemberWithDefault("sequence", 0) <= current || SxiClientRunsHere(newest) return ""
+    version = newest.GetStringMemberWithDefault("version", "")
+    return newest.GetStringMemberWithDefault("min_os", "")
+}
+
+fn SxiClientInstallable(app jsondoc.Object) bool {
+    if !app.HasMember("releases") return false
+    const arch = SxiClientNativeArch()
+    const releases = app.GetArrayMember("releases")
+    var i u32 = 0
+    while i < releases.GetLength() {
+        const r = releases.GetObjectElement(i)
+        if r.GetStringMemberWithDefault("arch", "") == arch && SxiClientRunsHere(r) return true
+        i = values.AddU32(i, 1)
+    }
+    return false
+}
+
+fn SxiClientNativeArch() String {
+    const machine = DeskMachine()
+    if machine == "aarch64" || machine == "arm64" return "arm64"
+    return "amd64"
+}
+
+fn SxiClientOpenSystemUpdates() void {
+    DeskOpenSettings("updates")
+}
+
+fn SxiClientUpdateIds(available jsondoc.Array) cells.List<String> {
+    var ids = cells.Texts()
+    if available.IsNull() return ids.Copy()
+    var i u32 = 0
+    while i < available.GetLength() {
+        const node = available.GetElement(i)
+        if node.GetNodeType() != jsondoc.NodeType.Object {
+            i = values.AddU32(i, 1)
+            continue
+        }
+        const app = node.GetObject()
+        if SxiClientHasUpdate(app) {
+            ids.Add(app.GetStringMemberWithDefault("id", ""))
+        }
+        i = values.AddU32(i, 1)
+    }
+    return ids.Copy()
+}

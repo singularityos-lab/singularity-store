@@ -1,0 +1,218 @@
+package storekit
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.jsondoc
+import sinty.streams
+import sinty.values
+import sit.gio as gio
+import std.text
+import texts
+
+fn maxResults() i32 { 5 }
+
+struct searchState {
+    session appcore.HttpSession
+    hits cells.Map<String, jsondoc.Object>
+}
+
+fn freshSearchState() searchState {
+    const session = appcore.NewHttpSession()
+    session.SetTimeout(2)
+    searchState { session = session hits = cells.TextMap<jsondoc.Object>(fn(hit jsondoc.Object) jsondoc.Object { hit.Clone() }) }
+}
+
+@threadlocal
+var storeSearch searchState = freshSearchState()
+
+fn searchSession() appcore.HttpSession { storeSearch.With(fn(state searchState) appcore.HttpSession { state.session.Clone() }) }
+
+fn searchHits() cells.Map<String, jsondoc.Object> {
+    storeSearch.With(fn(state searchState) cells.Map<String, jsondoc.Object> { state.hits.Clone() })
+}
+
+fn joinedTerms(terms texts.List, first i32) String {
+    var line = ""
+    var index = first
+    while index < terms.Len() {
+        if index > first { line = line + " " }
+        line = line + terms.At(index)
+        index += 1
+    }
+    line
+}
+
+/// Returns what a search for "install NAME" looks for, or nothing for any other search.
+fn SearchQueryFor(terms texts.List) Option<String> {
+    if terms.Len() < 2 return .None
+    const prefix = values.Down(terms.At(0))
+    if prefix != "install" && prefix != values.Down(Tr("install")) return .None
+    const query = texts.TrimSpace(joinedTerms(terms, 1))
+    if text.ByteLen(query) > 1 return .Some(query)
+    .None
+}
+
+fn searchMember(hit jsondoc.Object, key String) String {
+    if !hit.HasMember(key) return ""
+    const node = hit.GetMember(key)
+    if node.IsNull() || node.GetNodeType() != jsondoc.NodeType.Value return ""
+    cells.OrEmpty(node.GetString())
+}
+
+fn searchIconFile(id String) String {
+    values.JoinPath([values.UserCacheDirectory(), "singularity-store", "icons", id + ".png"])
+}
+
+/// Reads the applications of a search reply and keeps the first ones, each once.
+fn SearchReplyIds(reply String) Result<cells.List<String>, values.Fault> {
+    const ids = cells.Texts()
+    const parser = jsondoc.NewParser()
+    parser.LoadFromData(reply) else fault { return .Err(fault) }
+    const root = parser.GetRoot()
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return .Ok(ids)
+    const found = root.GetObject()
+    if !found.HasMember("hits") return .Ok(ids)
+    const hits = found.GetArrayMember("hits")
+    const known = searchHits()
+    var index u32 = 0
+    while index < hits.GetLength() && ids.Size() < maxResults() {
+        const hit = hits.GetObjectElement(index)
+        index += 1
+        const id = searchMember(hit, "app_id")
+        if id == "" || ids.Contains(id) { continue }
+        known.Set(id, hit)
+        ids.Add(id)
+    }
+    .Ok(ids)
+}
+
+fn initialResults(terms texts.List) Result<texts.List, values.Fault> {
+    var ids = texts.NewList()
+    const query = SearchQueryFor(terms) else { return .Ok(ids) }
+    const builder = jsondoc.NewBuilder()
+    builder.BeginObject()
+    builder.SetMemberName("query")
+    builder.AddStringValue(query)
+    builder.EndObject()
+    const generator = jsondoc.NewGenerator()
+    generator.SetRoot(builder.GetRoot())
+    const message = appcore.NewHttpMessage("POST", "https://flathub.org/api/v2/search")
+    message.SetRequestBodyFromBytes("application/json", values.OctetsOfText(generator.ToData()))
+    const reply = searchSession().SendAndRead(message, streams.NoCancellable()) else fault { return .Err(fault) }
+    const found = SearchReplyIds(reply.Text()) else fault { return .Err(fault) }
+    for id in found.Items() { ids.Append(text.Copy(id)) }
+    .Ok(ids)
+}
+
+fn fetchSearchIcon(id String, url String) void {
+    const message = appcore.NewHttpMessage("GET", url)
+    const data = searchSession().SendAndRead(message, streams.NoCancellable()) else fault {
+        values.Debug("Store search icon " + id + ": " + fault.Message)
+        return
+    }
+    if message.StatusCode() != 200 || data.IsEmpty() return
+    const file = searchIconFile(id)
+    discard gio.MkdirWithParents(values.DirectoryName(file), 448)
+    match values.WriteFile(file, data) {
+        Ok(_): {}
+        Err(fault): values.Debug("Store search icon " + id + ": " + fault.Message)
+    }
+}
+
+/// Describes an application found on Flathub by its summary and its developer.
+fn SearchDescription(summary String, developer String) String {
+    if summary != "" && developer != "" return summary + ", " + developer
+    if summary != "" return text.Copy(summary)
+    text.Copy(developer)
+}
+
+fn answerMetas(call sinty.SearchCall) void {
+    const hits = searchHits()
+    const missing = cells.Texts()
+    var index = 0
+    while index < call.Ids.Len() {
+        const id = call.Ids.At(index)
+        index += 1
+        if !hits.Has(id) { continue }
+        if searchMember(hits.At(id), "icon") == "" || values.FileExists(searchIconFile(id)) { continue }
+        missing.Add(id)
+    }
+    if missing.Size() > 0 {
+        const pending = values.NewIntVar(missing.Size())
+        const waiting = fibers.Current()
+        for id in missing.Items() {
+            const url = searchMember(hits.At(id), "icon")
+            const wanted = text.Copy(id)
+            const left = pending.Clone()
+            const resumed = waiting.Clone()
+            fibers.Start(fn() void capture($wanted, $url, $left, $resumed) {
+                fetchSearchIcon(wanted, url)
+                left.Set(left.Get() - 1)
+                if left.Get() == 0 { resumed.Resume() }
+            })
+        }
+        if pending.Get() > 0 { fibers.Pause() }
+    }
+    var metas = sinty.NewSearchMetas()
+    index = 0
+    while index < call.Ids.Len() {
+        const id = call.Ids.At(index)
+        index += 1
+        if !hits.Has(id) { continue }
+        const hit = hits.At(id)
+        const name = searchMember(hit, "name")
+        const file = searchIconFile(id)
+        const meta = sinty.SearchMeta {
+            Id = text.Copy(id)
+            Name = if name != "" { name } else { text.Copy(id) }
+            Description = SearchDescription(searchMember(hit, "summary"), searchMember(hit, "developer_name"))
+            Icon = ""
+            Score = 0.0
+        }
+        var details = sinty.NewSearchMetaDetails()
+        if values.FileExists(file) { details.Icon = .Some(gio.Icon.File(file)) }
+        var actions = sinty.NewSearchActions()
+        metas.AddDetailed(meta, $details, &actions)
+    }
+    sinty.ReplySearchMetas(call, &metas)
+}
+
+/// Answers one call of the desktop search, which offers applications of Flathub for "install NAME".
+fn AnswerStoreSearch(host sinty.AppHost, app StoreApp, call sinty.SearchCall) void {
+    const method = text.Copy(call.Method)
+    if method == "GetInitialResultSet" || method == "GetSubsearchResultSet" {
+        const kept = sinty.KeepSearchCall(call)
+        host.Hold()
+        fibers.Start(fn() void capture(host, $kept) {
+            match initialResults(kept.Terms) {
+                Ok(ids): sinty.ReplySearchResults(kept, ids)
+                Err(fault): kept.Call.Invocation.Fail("org.freedesktop.DBus.Error.Failed", fault.Message)
+            }
+            host.Release()
+        })
+        return
+    }
+    if method == "GetResultMetas" {
+        const kept = sinty.KeepSearchCall(call)
+        host.Hold()
+        fibers.Start(fn() void capture(host, $kept) {
+            answerMetas(kept)
+            host.Release()
+        })
+        return
+    }
+    if method == "ActivateResult" {
+        app.OpenAppPage(call.Id)
+        sinty.ReplySearchDone(call)
+        return
+    }
+    if method == "LaunchSearch" {
+        match SearchQueryFor(call.Terms) {
+            Some(query): app.OpenSearch(query)
+            None: app.OpenSearch(joinedTerms(call.Terms, 0))
+        }
+    }
+    sinty.ReplySearchDone(call)
+}
