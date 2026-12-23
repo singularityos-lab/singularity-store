@@ -47,7 +47,10 @@ fn NewStoreWindow(host sinty.AppHost) StoreWindow {
     const base = host.NewWindow(Tr("Store"), 1100, 720)
     const made = StoreWindow { native = .Some(base) cell = cells.NewCell(storeWindowFields()) }
     base.ToolBar().SetIsStatic(true)
-    made.SetMainStack(sit.NewStack())
+    const pages = sit.NewStack()
+    pages.SetHexpand(true)
+    pages.SetVexpand(true)
+    made.SetMainStack(pages)
     made.SetSidebar(sinty.NewAppSidebar(200))
     base.AddCommand("close", fn() void capture(base) { base.Window.Close() })
     made

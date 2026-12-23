@@ -3,6 +3,7 @@ package storekit
 import sinty.cells
 import sinty.jsondoc
 import sinty.values
+import sit
 import std.testing
 import std.text
 import texts
@@ -106,4 +107,39 @@ test "the progress of an install is read from its events" {
     testing.Assert(status.IsNone())
     testing.Equal(StoreAppInstallPercent("Installing 1/1 42%"), 42)
     testing.Equal(StoreAppInstallPercent("done"), -1)
+}
+
+fn little(out values.Octets, number i32, count i32) void {
+    var left = number
+    for index in range(0, count, 1) {
+        discard index
+        out.Add(values.ByteOfI64(i64.From(left % 256)))
+        left = left / 256
+    }
+}
+
+/// An icon file with one picture of two by two points: red and clear above, blue and green below.
+fn smallIcon() values.Octets {
+    const out = values.OctetsOfInts([0, 0, 1, 0, 1, 0, 2, 2, 0, 0, 1, 0, 24, 0])
+    little(out, 64, 4)
+    little(out, 22, 4)
+    little(out, 40, 4)
+    little(out, 2, 4)
+    little(out, 4, 4)
+    little(out, 1, 2)
+    little(out, 24, 2)
+    for index in range(0, 24, 1) {
+        discard index
+        out.Add(0)
+    }
+    out.AddAll(values.OctetsOfInts([255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0]))
+    out
+}
+
+test "the icon file of a site becomes a picture" {
+    const picture = sit.NewTextureFromBytes(smallIcon().ToBytes()) else { panic("the icon is not read") }
+    testing.Equal(picture.GetWidth(), 2)
+    testing.Equal(picture.GetHeight(), 2)
+    const cut = smallIcon().Slice(0, 60)
+    testing.Assert(sit.NewTextureFromBytes(cut.ToBytes()).IsErr())
 }

@@ -74,7 +74,14 @@ fn startSxi(bus sinty.Bus) void {
 
 /// Connects to the daemon and hands its signals to the client.
 fn SxiConnect(client SxiClient) void {
-    if sxiBus().IsSome() return
+    match sxiBus() {
+        Some(known): {
+            startSxi(known)
+            setSxiOwner(nameOwner(known))
+            return
+        }
+        None: {}
+    }
     const session = cells.IsText(values.EnvironmentText("SXI_BUS"), "session")
     const bus = (sinty.SessionBus() if session else sinty.SystemBus()) else {
         values.Debug("SXI daemon unavailable: no bus")
