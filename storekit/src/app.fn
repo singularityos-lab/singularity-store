@@ -527,11 +527,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn isStore(self, w sit.Window) bool {
-        !self.MainWindow().IsNull() && self.MainWindow().base().Window.Id() == w.Id()
+        !self.MainWindow().IsNull() && sameWidget(self.MainWindow().base().Window, w)
     }
 
     fn isWelcome(self, w sit.Window) bool {
-        !self.Welcome().IsNull() && self.Welcome().base().Window.Id() == w.Id()
+        !self.Welcome().IsNull() && sameWidget(self.Welcome().base().Window, w)
     }
 
     fn SaveWindow(self, w sit.Window) appcore.Variant {
@@ -4173,5 +4173,11 @@ fn StoreAppInstallPercent(line String) i32 {
 fn liesOn(target Option<sit.WidgetRef>, button Option<sit.Button>) bool {
     const found = target else { return false }
     const known = button else { return false }
-    found.Id() == known.Id() || found.IsAncestor(known)
+    sameWidget(found, known) || found.IsAncestor(known)
+}
+
+fn sameWidget(left sit.Widget, right sit.Widget) bool {
+    const first = left.Id()
+    const second = right.Id()
+    first.Slot == second.Slot && first.Generation == second.Generation
 }
