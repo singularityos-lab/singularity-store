@@ -2699,7 +2699,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                     ratingBox.Append(star)
                     s += 1
                 }
-                const scoreBtn = sit.NewButtonWithLabel(i18n.Fill2(Tr("%.1f (%lld ratings)"), values.Fixed(average, 1), format.I64(total)))
+                const scoreBtn = sit.NewButtonWithLabel(i18n.Fill2(Tr("%.1f (%lld ratings)"), i18n.FormatFixed(average, 1), format.I64(total)))
                 scoreBtn.AddCssClass("flat")
                 scoreBtn.AddCssClass("caption")
                 const owner = owner2.Clone()
@@ -3017,7 +3017,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const owner = self.Clone()
         discard gesture.OnReleased(fn(n i32, x f64, y f64) void capture(card, $cardButton2, $capturedId2, $owner) {
             const target = card.Pick(x, y, sit.PickFlagsDefault())
-            if !target.IsNone() && !cardButton2.Get().IsNone() && (target.Same(cardButton2.Get()) || values.Must(target).IsAncestor(values.Must(cardButton2.Get()))) return
+            if liesOn(target, cardButton2.Get()) return
             if capturedId2 != "" {
                 owner.ShowAppDetail(capturedId2)
             }
@@ -3476,12 +3476,17 @@ struct StoreApp implements cells.Handle<StoreApp> {
         return false
     }
 
+    fn foldedName(self, id String) String {
+        platform.CaseFold(self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(id), jsondoc.NoObject()), "name"))
+    }
+
     fn PopulateCollection(self) void {
         self.ClearBox(self.CollectionBox())
         const ids = cells.Texts()
         ids.AddAll(self.SxiApps().Keys())
-        ids.Sort(fn(a String, b String) i32 capture(self) {
-            strings.Compare(platform.CaseFold(self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(a), jsondoc.NoObject()), "name")), platform.CaseFold(self.ObjStr(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(b), jsondoc.NoObject()), "name")))
+        const owner = self.Clone()
+        ids.Sort(fn(a String, b String) i32 capture($owner) {
+            strings.Compare(owner.foldedName(a), owner.foldedName(b))
         })
         if ids.Size() == 0 {
             const empty = sinty.NewStatusPage("", "", "")
@@ -4162,4 +4167,11 @@ fn StoreAppInstallPercent(line String) i32 {
     }
     if start == end return -1
     return numeric.ClampInt(numeric.ParseInt(cells.Substring(line, start, end - start)), 0, 100)
+}
+
+/// Tells whether a widget under the pointer is a button or lies in it.
+fn liesOn(target Option<sit.WidgetRef>, button Option<sit.Button>) bool {
+    const found = target else { return false }
+    const known = button else { return false }
+    found.Id() == known.Id() || found.IsAncestor(known)
 }
