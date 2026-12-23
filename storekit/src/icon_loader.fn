@@ -7,14 +7,12 @@ import sit
 import std.text as strings
 
 fn IconPaintableFromBytes(bytes values.Octets, size i32) Result<sit.Paintable, values.Fault> {
-    if IsSvg(bytes) return .Ok(DeskDrawing(bytes))
-    const got = DeskPicture(bytes, size) else fault { return .Err(fault) }
-    return .Ok(got)
+    if IsSvg(bytes) return .Ok(DeskDrawing(bytes, size))
+    DeskPicture(bytes, size)
 }
 
 fn ScreenshotTextureFromBytes(bytes values.Octets) Result<sit.Paintable, values.Fault> {
-    const got = DeskPicture(bytes, 0) else fault { return .Err(fault) }
-    return .Ok(got)
+    DeskPicture(bytes, 0)
 }
 
 fn IsSvg(bytes values.Octets) bool {

@@ -1,6 +1,5 @@
 package storekit
 
-import gvariant
 import sinty
 import sinty.appcore
 import sinty.cells
@@ -12,32 +11,9 @@ import sinty.platform
 import sinty.streams
 import sinty.values
 import sit
+import sit.gio as gio
 import std.format
 import std.text as strings
-
-struct sourceFuncData {
-    run fn() bool
-}
-
-struct SourceFunc implements cells.Handle<SourceFunc> {
-    cell cells.Cell<sourceFuncData>
-
-    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
-
-    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-
-    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
-}
-
-fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
-
-fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
-
-fn runSourceFunc(call fn() bool) bool { call() }
 
 struct storeAppData {
     mainWindow StoreWindow
@@ -116,7 +92,7 @@ struct storeAppData {
 }
 
 struct StoreApp implements cells.Handle<StoreApp> {
-    native Option<sinty.Application>
+    native Option<sinty.AppHost>
     cell cells.Cell<storeAppData>
 
     fn Clone(self) StoreApp { StoreApp { native = self.native cell = self.cell.Clone() } }
@@ -127,7 +103,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.Application { values.Must(self.native) }
+    fn host(self) sinty.AppHost { values.Must(self.native) }
 
     fn MainWindow(self) StoreWindow { cells.Read(self.cell, fn(data storeAppData) StoreWindow { data.mainWindow.Clone() }) }
 
@@ -446,8 +422,6 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn Startup(self) void {
-        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:140", "emission of GLib.Application.startup")
-        self.SetHttpSession(appcore.NewHttpSession())
         self.HttpSession().SetTimeout(12)
         self.LoadSettings()
         self.SetupStyles()
@@ -463,36 +437,14 @@ struct StoreApp implements cells.Handle<StoreApp> {
     fn EnsureUpdateChecker(self) void {
         const autostart = self.UpdateCheckerAutostart()
         if !self.StoreSettings().IsNull() && !self.StoreSettings().GetBoolean("update-check-added") {
-            const entry = platform.NewKeyFile()
-            entry.SetString("Desktop Entry", "Type", "Application")
-            entry.SetString("Desktop Entry", "Name", Tr("App Update Check"))
-            entry.SetString("Desktop Entry", "Comment", Tr("Update count on the Store icon"))
-            entry.SetString("Desktop Entry", "Icon", "dev.sinty.store")
-            entry.SetString("Desktop Entry", "Exec", "singularity-store-updates")
-            var failure Option<values.Fault> = .None
-            while true {
-                discard values.MakeDirectories(cells.OrEmpty(autostart.GetParent().GetPath()))
-                const got = entry.SaveToFile(cells.OrEmpty(autostart.GetPath())) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                discard self.StoreSettings().SetBoolean("update-check-added", true)
-                break
-            }
-            match failure {
-                Some(e): {
-                    values.Warn("Update check autostart error: " + e.Message)
-                }
-                None: {}
+            match writeAutostart(autostart) {
+                Ok(_): { discard self.StoreSettings().SetBoolean("update-check-added", true) }
+                Err(problem): values.Warn("Update check autostart error: " + problem.Message)
             }
         }
         if autostart.QueryExists() {
-            self.WakeUpdateChecker()
+            WakeUpdateChecker()
         }
-    }
-
-    fn WakeUpdateChecker(self) void {
-
     }
 
     fn EnsureFlathubRemote(self) void {
@@ -541,73 +493,64 @@ struct StoreApp implements cells.Handle<StoreApp> {
         v3.Append(.Some(Tr("Toggle Sidebar")), .Some("app.toggle-sidebar"))
         viewValue.AppendSection(.None, v3)
         menu.AppendSubmenu(.Some(Tr("View")), viewValue)
-        self.base().SetMenubar(menu)
-        const settingsAction = sit.NewSimpleAction("settings", .None)
-        const chosen = fn(parameter appcore.Variant) void {
-            DeskOpenAppSettings()
-        }
-        discard settingsAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(settingsAction)
-        self.SetUpdateAllAction(sit.NewSimpleAction("update-all", .None))
-        self.UpdateAllAction().SetEnabled(false)
+        self.host().Application.SetMenubar(menu)
+        discard self.host().AddCommand("settings", fn() void { DeskOpenAppSettings() })
         const owner = self.Clone()
-        const chosen2 = fn(value1 appcore.Variant) void capture($owner) { discard owner.OnUpdateAllClicked() }
-        discard self.UpdateAllAction().OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
-        self.base().AddAction(self.UpdateAllAction())
-        self.base().SetAccelsForAction("app.find", ["<Control>f"])
-        self.base().SetAccelsForAction("app.settings", ["<Control>comma"])
-        self.base().SetAccelsForAction("app.back", ["<Alt>Left"])
-        self.base().SetAccelsForAction("app.toggle-sidebar", ["F9"])
-        self.base().SetAccelsForAction("win.close", ["<Control>w"])
+        self.SetUpdateAllAction(self.host().AddCommand("update-all", fn() void capture($owner) { owner.OnUpdateAllClicked() }))
+        self.UpdateAllAction().SetEnabled(false)
+        self.host().Application.SetAccels("app.find", ["<Control>f"])
+        self.host().Application.SetAccels("app.settings", ["<Control>comma"])
+        self.host().Application.SetAccels("app.back", ["<Alt>Left"])
+        self.host().Application.SetAccels("app.toggle-sidebar", ["F9"])
+        self.host().Application.SetAccels("win.close", ["<Control>w"])
     }
 
     fn AddNavAction(self, name String, btn sit.Button) void {
-        const actionValue = sit.NewSimpleAction(name, .None)
-        const chosen = fn(parameter appcore.Variant) void capture(btn) {
-            DeskPress(btn)
-        }
-        discard actionValue.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(actionValue)
+        discard self.host().AddCommand(name, fn() void capture(btn) { DeskPress(btn) })
     }
 
     fn LoadSettings(self) void {
         if DeskHasSchema("dev.sinty.store") {
             self.SetStoreSettings(appcore.NewSettings("dev.sinty.store"))
+            return
         }
-    }
-
-    fn SaveModel(self) appcore.Variant {
-        return appcore.NewVariantDict(appcore.NoVariant()).End()
-    }
-
-    fn RestoreModel(self, model appcore.Variant) Result<bool, values.Fault> {
-        .Ok(true)
+        const program = gio.FileReadLink("/proc/self/exe") else { return }
+        const folder = values.JoinPath([values.DirectoryName(program), "data"])
+        const found = gio.NewSettingsFromDirectory("dev.sinty.store", folder) else { return }
+        self.SetStoreSettings(appcore.SettingsOf($found))
     }
 
     fn WindowKind(self, w sit.Window) String {
-        if !StoreWindowOf(.Some(w)).IsNull() return "store"
-        if !WelcomeDialogOf(.Some(w)).IsNull() return "welcome"
+        if self.isStore(w) return "store"
+        if self.isWelcome(w) return "welcome"
         return ""
+    }
+
+    fn isStore(self, w sit.Window) bool {
+        !self.MainWindow().IsNull() && self.MainWindow().base().Window.Id() == w.Id()
+    }
+
+    fn isWelcome(self, w sit.Window) bool {
+        !self.Welcome().IsNull() && self.Welcome().base().Window.Id() == w.Id()
     }
 
     fn SaveWindow(self, w sit.Window) appcore.Variant {
         const d = appcore.NewVariantDict(appcore.NoVariant())
-        if !WelcomeDialogOf(.Some(w)).IsNull() {
-            d.InsertValue("page", appcore.VariantInt32(WelcomeDialogOf(.Some(w)).Page()))
+        if self.isWelcome(w) {
+            d.InsertValue("page", appcore.VariantInt32(self.Welcome().Page()))
             return d.End()
         }
         d.InsertValue("nav", appcore.VariantString(self.CurrentNav()))
-        const found = self.MainStack().GetVisibleChildName()
-        d.InsertValue("view", appcore.VariantString(strings.Copy(found) if !false else ""))
+        d.InsertValue("view", appcore.VariantString(self.MainStack().GetVisibleChildName()))
         d.InsertValue("app", appcore.VariantString(self.CurrentDetailAppId()))
         d.InsertValue("category", appcore.VariantString(self.CurrentCategory()))
         d.InsertValue("query", appcore.VariantString(self.CurrentSearchQuery()))
         return d.End()
     }
 
-    fn RebuildWindow(self, kind String, data appcore.Variant) Result<Option<sit.Window>, values.Fault> {
+    fn RebuildWindow(self, kind String, data appcore.Variant) Option<sit.Window> {
         if kind == "welcome" {
-            if self.MainWindow().IsNull() return .Ok(.None)
+            if self.MainWindow().IsNull() return .None
             if !self.Welcome().IsNull() {
                 self.Welcome().base().Window.Destroy()
             }
@@ -619,18 +562,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const shown = self.Welcome()
             const deadline = values.MonotonicMicros() + i64.From(StoreAppSettleMs() * 1000)
             while shown.Pending() > 0 && values.MonotonicMicros() < deadline {
-                const waiting = fibers.Current()
-                const resume2 = NewSourceFunc(fn() bool capture($waiting) {
-                    waiting.Resume()
-                    false
-                })
-                const resume = resume2.Clone()
-                discard sit.AddTimeout(0, 40, fn() bool capture($resume) { resume.Call() })
-                fibers.Pause()
+                fibers.Sleep(40)
             }
-            return .Ok(.Some(shown.base().Window))
+            return .Some(shown.base().Window)
         }
-        if kind != "store" return .Ok(.None)
+        if kind != "store" return .None
         if !self.Welcome().IsNull() {
             self.Welcome().base().Window.Destroy()
         }
@@ -643,7 +579,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const d = appcore.NewVariantDict(data)
         const nav = d.LookupValue("nav", "s").GetString()
         const actionValue = "show-" + ("featured" if nav == "discover" else ("popular" if nav == "charts" else strings.Copy(nav)))
-        if nav != "discover" && !self.base().Native.LookupAction(actionValue).IsNone() {
+        if nav != "discover" && self.host().Application.Native.LookupAction(actionValue).IsSome() {
             DeskRunAction(actionValue)
         }
         const viewValue = d.LookupValue("view", "s").GetString()
@@ -653,7 +589,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.ShowAppDetail(d.LookupValue("app", "s").GetString())
         } else {
             if viewValue == "search" && self.CategoryButtons().Has(category) {
-                DeskPress(values.ValueOr<sit.Button>(self.CategoryButtons().Get(category), unported("", "no empty value for Sit.Button")))
+                DeskPress(self.CategoryButtons().At(category))
             } else {
                 if viewValue == "search" && query != "" {
                     self.GtkSearchEntry().SetText(query)
@@ -662,24 +598,19 @@ struct StoreApp implements cells.Handle<StoreApp> {
         }
         const deadline = values.MonotonicMicros() + i64.From(StoreAppSettleMs() * 1000)
         while (!self.InstalledSettled() || !self.DiscoverSettled() || !self.WebSettled()) && values.MonotonicMicros() < deadline {
-            const waiting = fibers.Current()
-            const resume2 = NewSourceFunc(fn() bool capture($waiting) {
-                waiting.Resume()
-                false
-            })
-            const resume = resume2.Clone()
-            discard sit.AddTimeout(0, 40, fn() bool capture($resume) { resume.Call() })
-            fibers.Pause()
+            fibers.Sleep(40)
         }
-        return .Ok(.Some(self.MainWindow().base().Window))
+        return .Some(self.MainWindow().base().Window)
     }
+
+    fn HasWindow(self) bool { !self.MainWindow().IsNull() }
 
     fn ShowWindow(self) void {
         if !self.MainWindow().IsNull() {
             self.MainWindow().base().Present()
             return
         }
-        self.SetMainWindow(NewStoreWindow(self.base().Native))
+        self.SetMainWindow(NewStoreWindow(self.host()))
         self.SetMainStack(self.MainWindow().MainStack())
         self.SetWebCatalog(NewWebCatalog())
         self.SetupToolbar()
@@ -687,9 +618,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.MainStack().SetTransitionType(sit.StackTransitionType.Crossfade)
         self.MainStack().SetTransitionDuration(200)
         self.MainStack().AddCssClass("store-pages")
-        const provider = sit.NewCssProvider()
-        provider.LoadFromString(".singularity-app:not(.ssd-mode) .store-pages > scrolledwindow > viewport > *, .singularity-app:not(.ssd-mode) .store-pages > box > scrolledwindow > viewport > * { padding-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > spinner { margin-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > .singularity-skeleton-list { margin-top: 56px; }")
-        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:342", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 1))
+        addStyle(".singularity-app:not(.ssd-mode) .store-pages > scrolledwindow > viewport > *, .singularity-app:not(.ssd-mode) .store-pages > box > scrolledwindow > viewport > * { padding-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > spinner { margin-top: 44px; } .singularity-app:not(.ssd-mode) .store-pages > box > .singularity-skeleton-list { margin-top: 56px; }", sit.StyleProviderPriorityUser() + 1)
         self.SetupDiscoverView()
         self.SetupChartsView()
         self.SetupRecentView()
@@ -701,7 +630,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.SetupPluginsView()
         self.SetupWebView()
         const owner = self.Clone()
-        discard self.WebCatalog().OnChanged(fn() void capture($owner) { discard owner.OnWebChanged() })
+        discard self.WebCatalog().OnChanged(fn() void capture($owner) { owner.OnWebChanged() })
         self.SetWebSettled(false)
         const catalog = self.WebCatalog()
         const catalog2 = catalog.Clone()
@@ -758,14 +687,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner2.OnBackClicked()
         }))
         self.BackButton().SetVisible(false)
-        const back = sit.NewSimpleAction("back", .None)
-        back.SetEnabled(false)
         const owner3 = self.Clone()
-        const chosen = fn(parameter appcore.Variant) void capture($owner3) {
-            owner3.OnBackClicked()
-        }
-        discard back.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(back)
+        const back = self.host().AddCommand("back", fn() void capture($owner3) { owner3.OnBackClicked() })
+        back.SetEnabled(false)
         const owner4 = self.Clone()
         discard self.BackButton().OnNotify("visible", fn() void capture(back, $owner4) {
             back.SetEnabled(owner4.BackButton().GetVisible())
@@ -787,19 +711,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
         })
         self.SetGtkSearchEntry(searchBubble.Entry())
         self.GtkSearchEntry().SetKeyCaptureWidget(self.MainWindow().base().Window)
-        const find = sit.NewSimpleAction("find", .None)
-        const chosen2 = fn(parameter appcore.Variant) void capture(searchBubble) {
-            searchBubble.GrabFocusEntry()
-        }
-        discard find.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
-        self.base().AddAction(find)
-        const toggleSidebar = sit.NewSimpleAction("toggle-sidebar", .None)
+        discard self.host().AddCommand("find", fn() void capture(searchBubble) { searchBubble.GrabFocusEntry() })
         const owner7 = self.Clone()
-        const chosen3 = fn(parameter appcore.Variant) void capture($owner7) {
+        discard self.host().AddCommand("toggle-sidebar", fn() void capture($owner7) {
             owner7.MainWindow().base().SetSidebarVisible(!owner7.MainWindow().base().SidebarVisible())
-        }
-        discard toggleSidebar.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
-        self.base().AddAction(toggleSidebar)
+        })
     }
 
     fn OnBackClicked(self) void {
@@ -950,17 +866,15 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn MakeSidebarButton(self, label String, iconName String) sit.Button {
-        return sinty.NewSidebarRow(iconName, label)
+        return sinty.NewSidebarRow(iconName, label).Button
     }
 
     fn SetSidebarActive(self, btn sit.Button) void {
-        if unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:613", "type test Singularity.Widgets.SidebarRow") {
-            unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:614", "cast from Sit.Button? to Singularity.Widgets.SidebarRow").SetActive(false)
+        if self.SidebarActiveBtn().IsSome() {
+            markActive(values.Must(self.SidebarActiveBtn()), false)
         }
         self.SetSidebarActiveBtn(.Some(btn))
-        if unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:617", "type test Singularity.Widgets.SidebarRow") {
-            unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:618", "cast from Sit.Button to Singularity.Widgets.SidebarRow").SetActive(true)
-        }
+        markActive(btn, true)
     }
 
     fn ShowView(self, viewId String) void {
@@ -1011,7 +925,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.SetDiscoverSpinner(self.MakeSpinner())
         self.DiscoverSpinner().SetVisible(false)
         outer.Append(self.DiscoverSpinner())
-        self.SetDiscoverSkeleton(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:660", "function Singularity.Widgets.Skeleton.list").AsWidget())
+        self.SetDiscoverSkeleton(sinty.NewSkeletonList(8, true).AsWidget())
         self.DiscoverSkeleton().SetVexpand(true)
         outer.Append(self.DiscoverSkeleton())
         self.SetDiscoverBox(sit.NewBox(sit.Orientation.Vertical, 0))
@@ -1146,7 +1060,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 self.DiscoverBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))))
             }
         }
-        discard sinty.Reveal(self.DiscoverSkeleton(), self.DiscoverScroll(), 0)
+        discard sinty.RevealSkeleton(self.DiscoverSkeleton(), self.DiscoverScroll())
     }
 
     fn PopulateDiscoverTv(self, hits jsondoc.Array) void {
@@ -1155,7 +1069,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.DiscoverBox().SetMarginEnd(32)
         const picks = self.WebCatalog().Highlights(sinty.FormFactorKind.Tv)
         if picks.Size() > 0 {
-            const web = unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:785", "NewMediaShelf wants title String, tileSize i32, round bool")
+            const web = sinty.NewMediaShelf(Tr("For Your TV"), 132, false)
             web.SetBare(true)
             var i u32 = 0
             while i < values.UintOfI32(picks.Size()) {
@@ -1179,7 +1093,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         var start = 0
         for s in range(0, titles.Size(), 1) {
             if ends.At(s) <= start break
-            const shelf = unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:801", "NewMediaShelf wants title String, tileSize i32, round bool")
+            const shelf = sinty.NewMediaShelf(titles.At(s), 132, false)
             shelf.SetBare(true)
             const ids = cells.Texts()
             var i = start
@@ -1202,7 +1116,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.DiscoverBox().Append(shelf.Box)
             start = ends.At(s)
         }
-        discard sinty.Reveal(self.DiscoverSkeleton(), self.DiscoverScroll(), 0)
+        discard sinty.RevealSkeleton(self.DiscoverSkeleton(), self.DiscoverScroll())
     }
 
     fn ActivateWeb(self, entry WebEntry) void {
@@ -1214,12 +1128,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("Installing %s…"), entry.Name())))
         const entry2 = entry.Clone()
         const owner = self.Clone()
-        self.WebCatalog().Install(entry, NewSourceFunc(fn() bool capture($entry2, $owner) {
+        self.WebCatalog().Install(entry, fn() void capture($entry2, $owner) {
             if entry2.Installed() {
                 owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("%s is installed"), entry2.Name())))
             }
-            return false
-        }), &error)
+        }, &error)
         if !error.IsNone() {
             self.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
         }
@@ -1241,7 +1154,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         retry.AddCssClass("pill")
         retry.AddCssClass("suggested-action")
         const owner = self.Clone()
-        discard retry.OnClicked(fn() void capture($owner) { discard owner.OnDiscoverRetry() })
+        discard retry.OnClicked(fn() void capture($owner) { owner.OnDiscoverRetry() })
         errPage.SetChild(.Some(retry.AsWidget()))
         self.DiscoverBox().Append(errPage.Root)
         self.DiscoverScroll().SetVisible(true)
@@ -1449,7 +1362,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.SearchStatusButton().AddCssClass("pill")
         self.SearchStatusButton().AddCssClass("suggested-action")
         const owner = self.Clone()
-        discard self.SearchStatusButton().OnClicked(fn() void capture($owner) { discard owner.OnSearchStatusClicked() })
+        discard self.SearchStatusButton().OnClicked(fn() void capture($owner) { owner.OnSearchStatusClicked() })
         self.SearchStatus().SetChild(.Some(self.SearchStatusButton().AsWidget()))
         outer.Append(self.SearchStatus().Root)
         self.SetSearchResultBox(sit.NewBox(sit.Orientation.Vertical, 0))
@@ -1994,7 +1907,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const total = self.PendingUpdateIds().Size() + sxiUpdates.Size()
         UpdateBadgePublish(total)
         if self.UpdateCheckerAutostart().QueryExists() {
-            self.WakeUpdateChecker()
+            WakeUpdateChecker()
         }
         self.UpdatesStatus().SetVisible(false)
         self.ClearBox(self.UpdatesBox())
@@ -2015,7 +1928,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         updateAllBtn.SetHalign(sit.Align.End)
         updateAllBtn.SetMarginBottom(12)
         const owner = self.Clone()
-        discard updateAllBtn.OnClicked(fn() void capture($owner) { discard owner.OnUpdateAllClicked() })
+        discard updateAllBtn.OnClicked(fn() void capture($owner) { owner.OnUpdateAllClicked() })
         self.UpdatesBox().Append(updateAllBtn)
         const list = sit.NewListBox()
         list.AddCssClass("boxed-list")
@@ -2109,7 +2022,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.UpdateAll(false)
             return
         }
-        const dialog = sinty.NewConfirmDialog(self.Clone(), Tr("Allow New Permissions?"), "", Tr("These updates request new permissions:") + "\n\n" + cells.Join("\n", asking), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
+        const dialog = sinty.NewConfirmDialog(self.MainWindow().base().Window, Tr("Allow New Permissions?"), "", Tr("These updates request new permissions:") + "\n\n" + cells.Join("\n", asking), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
         dialog.SetSecondary(Tr("Update the Others"), sinty.ConfirmActionStyle.Default)
         const owner = self.Clone()
         discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner) {
@@ -2209,7 +2122,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.UpdateSingle(appId, btn)
             return
         }
-        const dialog = sinty.NewConfirmDialog(self.Clone(), Tr("Allow New Permissions?"), "", i18n.Fill2(Tr("This %s update requests new permissions: %s"), appId, cells.OrEmpty(permissions)), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
+        const dialog = sinty.NewConfirmDialog(self.MainWindow().base().Window, Tr("Allow New Permissions?"), "", i18n.Fill2(Tr("This %s update requests new permissions: %s"), appId, cells.OrEmpty(permissions)), Tr("Allow and Update"), sinty.ConfirmActionStyle.Suggested)
         const owner = self.Clone()
         const appId2 = strings.Copy(appId)
         discard dialog.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, $appId2, btn) {
@@ -3007,25 +2920,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
         if strings.StartsWith(iconUrl, "/") {
             const iconUrl2 = strings.Copy(iconUrl)
             fibers.Start(fn() void capture($iconUrl2, image) {
-                unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:2320", "call GLib.File.load_bytes_async on GLib.File")
-                var failure Option<values.Fault> = .None
-                while true {
-                    const bytes =
-                    const stored = DeskTag(image.AsWidget(), "icon-url")
-                    if strings.Equal(stored, iconUrl2) {
-                        const got = IconPaintableFromBytes(bytes, image.GetPixelSize() if image.GetPixelSize() > 0 else 64) else fault {
-                            failure = .Some(fault)
-                            break
-                        }
-                        image.SetFromPaintable(got)
-                    }
-                    break
-                }
-                match failure {
-                    Some(e): {
-                        values.Debug("Icon " + iconUrl2 + ": " + e.Message)
-                    }
-                    None: {}
+                fibers.Yield()
+                match showIcon(image, iconUrl2, values.ReadFile(iconUrl2)) {
+                    Ok(_): {}
+                    Err(problem): values.Debug("Icon " + iconUrl2 + ": " + problem.Message)
                 }
             })
             return
@@ -3035,26 +2933,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const msg2 = msg.Clone()
         const iconUrl2 = strings.Copy(iconUrl)
         fibers.Start(fn() void capture($owner, $msg2, image, $iconUrl2) {
-            const outcome = owner.HttpSession().SendAndRead(msg2, streams.NoCancellable())
-            var failure Option<values.Fault> = .None
-            while true {
-                const got = outcome else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const bytes = got.Clone()
-                const sz = image.GetPixelSize() if image.GetPixelSize() > 0 else 64
-                const got2 = IconPaintableFromBytes(bytes, sz) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const icon = got2
-                const stored = DeskTag(image.AsWidget(), "icon-url")
-                if strings.Equal(stored, iconUrl2) {
-                    image.SetFromPaintable(icon)
-                }
-                break
-            }
+            discard showIcon(image, iconUrl2, owner.HttpSession().SendAndRead(msg2, streams.NoCancellable()))
         })
     }
 
@@ -3349,10 +3228,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             sub.SetLabel(Tr("Installing…"))
             var error Option<String> = .None
             const entry2 = entry3.Clone()
-            owner.WebCatalog().Install(entry3, NewSourceFunc(fn() bool capture(sub, $entry2) {
+            owner.WebCatalog().Install(entry3, fn() void capture(sub, $entry2) {
                 sub.SetLabel(Tr("Installed") if entry2.Installed() else Tr("Web app"))
-                return false
-            }), &error)
+            }, &error)
             if !error.IsNone() {
                 sub.SetLabel(Tr("Web app"))
                 owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
@@ -3418,7 +3296,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             var error Option<String> = .None
             const entry2 = entry3.Clone()
             const owner = owner2.Clone()
-            owner2.WebCatalog().Install(entry3, NewSourceFunc(fn() bool capture(btn, $entry2, removeBtn, $owner) {
+            owner2.WebCatalog().Install(entry3, fn() void capture(btn, $entry2, removeBtn, $owner) {
                 btn.SetSensitive(true)
                 const done = entry2.Installed()
                 btn.SetLabel(Tr("Open") if done else Tr("Get"))
@@ -3429,8 +3307,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 if done {
                     owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("%s installed"), entry2.Name())))
                 }
-                return false
-            }), &error)
+            }, &error)
             if !error.IsNone() {
                 btn.SetSensitive(true)
                 btn.SetLabel(Tr("Get"))
@@ -3485,9 +3362,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             })
         })
         const owner3 = self.Clone()
-        discard self.Sxi().OnProgress(fn(value1 String, value2 String, value3 i64, value4 i64) void capture($owner3) { discard owner3.OnSxiProgress(value1, value2, value3, value4) })
+        discard self.Sxi().OnProgress(fn(value1 String, value2 String, value3 i64, value4 i64) void capture($owner3) { owner3.OnSxiProgress(value1, value2, value3, value4) })
         const owner4 = self.Clone()
-        discard self.Sxi().OnFinished(fn(value1 String, value2 String) void capture($owner4) { discard owner4.OnSxiFinished(value1, value2) })
+        discard self.Sxi().OnFinished(fn(value1 String, value2 String) void capture($owner4) { owner4.OnSxiFinished(value1, value2) })
         self.LoadCollection()
         if !self.Welcome().IsNull() {
             var icons = cells.Texts()
@@ -3508,7 +3385,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn OpenWelcome(self) void {
-        self.SetWelcome(NewWelcomeDialog(self.base().Native, self.MainWindow().base().Window, self.Sxi().Available()))
+        self.SetWelcome(NewWelcomeDialog(self.host().Application.Native, self.MainWindow().base().Window, self.Sxi().Available()))
         discard self.Welcome().OnDiscoverCollection(fn() void {
             DeskRunAction("show-collection")
         })
@@ -3553,7 +3430,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.RefreshUpdatesAsync()
         } else {
             if self.UpdateCheckerAutostart().QueryExists() {
-                self.WakeUpdateChecker()
+                WakeUpdateChecker()
             }
         }
         const owner = self.Clone()
@@ -3804,8 +3681,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn OnSxiProgress(self, appId String, stage String, done i64, total i64) void {
-        const btn = values.ValueOr<sit.Button>(self.SxiButtons().Get(appId), unported("", "no empty value for Sit.Button"))
-        if btn.IsNull() return
+        const btn = self.SxiButtons().Get(appId) else { return }
         if stage == "download" && total > 0 {
             btn.SetLabel(i18n.Fill1(Tr("Installing… %d%%"), format.I32(values.IntOfI64(done * 100 / total))))
         } else {
@@ -3816,9 +3692,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn OnSxiFinished(self, appId String, error String) void {
-        const btn = values.ValueOr<sit.Button>(self.SxiButtons().Get(appId), unported("", "no empty value for Sit.Button"))
+        const waiting = self.SxiButtons().Get(appId)
         discard self.SxiButtons().Unset(appId)
-        if !btn.IsNull() {
+        if waiting.IsSome() {
+            const btn = values.Must(waiting)
             if error == "" {
                 btn.SetLabel(Tr("Open"))
                 btn.AddCssClass("installed")
@@ -3922,29 +3799,17 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 work.Follow(values.Must(btn))
             }
             const stream = proc.StdoutPipe()
-            const pending = cells.NewWriter()
+            const pending = values.NewOctets(0)
             var last = ""
             while true {
-                const got2 = stream.ReadBytes(4096, streams.NoCancellable()) else fault {
+                const chunk = stream.ReadBytes(4096, streams.NoCancellable()) else fault {
                     failure = .Some(fault)
                     break
                 }
-                const chunk = got2.Clone()
                 if chunk.Size() == 0 break
-                pending.Append(cells.Substring(chunk.Text(), 0, values.IntOfI64(i64.From(chunk.Size()))))
+                pending.AddAll(chunk)
                 while true {
-                    var cut = -1
-                    var i = 0
-                    while i < pending.Len() {
-                        if cells.ByteAt(pending.Text(), i) == 10 || cells.ByteAt(pending.Text(), i) == 13 {
-                            cut = i
-                            break
-                        }
-                        i += 1
-                    }
-                    if cut < 0 break
-                    const line = cells.Strip(cells.Substring(pending.Text(), 0, cut))
-                    pending.Erase(0, cut + 1)
+                    const line = takeLine(pending) else { break }
                     if line == "" || line == last continue
                     last = strings.Copy(line)
                     var failure2 Option<String> = .None
@@ -3967,7 +3832,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 }
             }
             if !failure.IsNone() break
-            if pending.Len() > 0 {
+            if pending.Size() > 0 {
                 self.AppendInstallLog(cells.Strip(pending.Text()))
             }
             const got2 = proc.Wait(streams.NoCancellable()) else fault {
@@ -4090,37 +3955,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn StripHtml(self, html String) String {
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = platform.NewRegex("<[^>]+>", 0) else fault {
-                failure = .Some(fault)
-                break
-            }
-            var regex = got.Clone()
-            const got2 = regex.Replace(html, 0, " ") else fault {
-                failure = .Some(fault)
-                break
-            }
-            var stripped = strings.Copy(got2)
-            const got3 = platform.NewRegex("\\s+", 0) else fault {
-                failure = .Some(fault)
-                break
-            }
-            regex = got3.Clone()
-            const got4 = regex.Replace(cells.Strip(stripped), 0, " ") else fault {
-                failure = .Some(fault)
-                break
-            }
-            stripped = strings.Copy(got4)
-            return cells.Strip(stripped)
-        }
-        match failure {
-            Some(fault): {
-                return strings.Copy(html)
-            }
-            None: {}
-        }
-        panic("not reached")
+        const tags = platform.NewRegex("<[^>]+>", 0) else { return strings.Copy(html) }
+        const spaces = platform.NewRegex("\\s+", 0) else { return strings.Copy(html) }
+        const plain = tags.Replace(html, 0, " ") else { return strings.Copy(html) }
+        const packed = spaces.Replace(cells.Strip(plain), 0, " ") else { return strings.Copy(html) }
+        cells.Strip(packed)
     }
 
     fn ClearBox(self, box sit.Box) void {
@@ -4133,12 +3972,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn SetupStyles(self) void {
-        const provider = sit.NewCssProvider()
-        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3250", "call Sit.CssProvider.load_from_data on Sit.CssProvider")
-        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3253", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION")))
-        const buttonProvider = sit.NewCssProvider()
-        buttonProvider.LoadFromString(StoreAppInstallButtonCss())
-        sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), buttonProvider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:3258", "constant Sit.STYLE_PROVIDER_PRIORITY_USER") + 1))
+        addStyle(StoreAppStoreCss(), sit.StyleProviderPriorityApplication())
+        addStyle(StoreAppInstallButtonCss(), sit.StyleProviderPriorityUser() + 1)
     }
 }
 
@@ -4156,7 +3991,7 @@ fn storeAppFields() storeAppData {
         sidebarActiveBtn = .None
         gtkSearchEntry = .None
         backButton = .None
-        httpSession = appcore.NoHttpSession()
+        httpSession = appcore.NewHttpSession()
         storeSettings = appcore.NoSettings()
         searchTimeoutId = 0
         currentNav = "discover"
@@ -4223,23 +4058,74 @@ fn storeAppFields() storeAppData {
     }
 }
 
-fn freshStoreApp() StoreApp {
-    const base = unported("app.vala", "base widget Singularity.Application")
-    StoreApp { native = .Some(base) cell = cells.NewCell(storeAppFields()) }
+fn NewStoreApp(host sinty.AppHost) StoreApp {
+    const made = StoreApp { native = .Some(host) cell = cells.NewCell(storeAppFields()) }
+    const owner = made.Clone()
+    discard host.AddValueCommand("search", "s", fn(query sinty.Variant) void capture($owner) { owner.OpenSearch(query.Text()) })
+    made
 }
 
-fn NewStoreApp() StoreApp {
-    const made = freshStoreApp()
-    unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:111", "property application_id")
-    made.base().Native.SetFlags(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_app:111", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
-    const searchAction = sit.NewSimpleAction("search", .Some("s"))
-    const owner = made.Clone()
-    const chosen = fn(v appcore.Variant) void capture($owner) {
-        owner.OpenSearch(v.GetString())
+/// Takes the first whole line off the output of a program, which ends lines with either break.
+fn takeLine(pending values.Octets) Option<String> {
+    for at in range(0, pending.Size(), 1) {
+        const unit = pending.At(at)
+        if unit != 10 && unit != 13 continue
+        const line = cells.Strip(pending.Slice(0, at).Text())
+        const rest = pending.Slice(at + 1, pending.Size())
+        pending.Resize(0)
+        pending.AddAll(rest)
+        return .Some(line)
     }
-    discard searchAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-    made.base().AddAction(searchAction)
-    made
+    .None
+}
+
+fn addStyle(css String, priority u32) void {
+    const display = sit.DisplayGetDefault() else { return }
+    const provider = sit.NewCssProvider()
+    provider.LoadFromString(css)
+    sit.StyleContextAddProviderForDisplay(display, provider, priority)
+}
+
+fn markActive(button sit.Button, active bool) void {
+    const row = sinty.SidebarRowOf(button) else { return }
+    row.SetActive(active)
+}
+
+/// Shows a loaded icon, unless the image waits for another one by now.
+fn showIcon(image sit.Image, address String, outcome Result<values.Octets, values.Fault>) Result<bool, values.Fault> {
+    const data = outcome else fault { return .Err(fault) }
+    const size = image.GetPixelSize()
+    const picture = IconPaintableFromBytes(data, size if size > 0 else 64) else fault { return .Err(fault) }
+    if DeskTag(image.AsWidget(), "icon-url") == address {
+        image.SetFromPaintable(picture)
+    }
+    .Ok(true)
+}
+
+/// Writes the entry that starts the update check with the session.
+fn writeAutostart(target platform.File) Result<bool, values.Fault> {
+    const path = cells.OrEmpty(target.GetPath())
+    const entry = platform.NewKeyFile()
+    entry.SetString("Desktop Entry", "Type", "Application")
+    entry.SetString("Desktop Entry", "Name", Tr("App Update Check"))
+    entry.SetString("Desktop Entry", "Comment", Tr("Update count on the Store icon"))
+    entry.SetString("Desktop Entry", "Icon", "dev.sinty.store")
+    entry.SetString("Desktop Entry", "Exec", "singularity-store-updates")
+    discard values.MakeDirectories(values.DirectoryName(path))
+    const saved = entry.SaveToFile(path) else fault { return .Err(fault) }
+    discard saved
+    .Ok(true)
+}
+
+/// Asks the update check to run now, starting it when it is not there.
+fn WakeUpdateChecker() void {
+    const bus = sinty.SessionBus() else { return }
+    var none = sinty.NewVariantBuilder("a{sv}")
+    bus.Call("dev.sinty.store.Updates", "/dev/sinty/store/Updates", "org.freedesktop.Application", "Activate",
+        sinty.VariantTuple1(none.End()), 5000, fn(value Option<sinty.Variant>, problem String) void {
+            discard value
+            if problem != "" { values.Debug("Update checker not available: " + problem) }
+        })
 }
 
 fn StoreAppSettleMs() i32 { 15000 }

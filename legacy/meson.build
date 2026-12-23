@@ -22,7 +22,7 @@ subdir('ui')
 resources = gnome.compile_resources(
   'singularity-store-resources',
   'resources/dev.sinty.store.gresource.xml',
-  source_dir: [meson.current_source_dir(), meson.current_build_dir()],
+  source_dir: [join_paths(meson.current_source_dir(), '..', 'data'), meson.current_source_dir(), meson.current_build_dir()],
   dependencies: main_ui
 )
 

@@ -1,0 +1,5 @@
+package main
+
+import storekit
+
+fn main(args [String]) i32 { storekit.RunStore(args) }

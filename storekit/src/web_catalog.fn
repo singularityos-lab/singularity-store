@@ -68,21 +68,10 @@ struct WebEntry implements cells.Handle<WebEntry> {
     }
 
     fn Host(self) String {
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = appcore.ParseUri(self.Url()) else fault {
-                failure = .Some(fault)
-                break
-            }
-            return cells.Or(got.GetHost(), self.Url())
+        match appcore.ParseUri(self.Url()) {
+            Ok(got): cells.Or(got.GetHost(), self.Url())
+            Err(_): self.Url()
         }
-        match failure {
-            Some(e): {
-                return self.Url()
-            }
-            None: {}
-        }
-        panic("not reached")
     }
 
     fn Installed(self) bool {
@@ -151,47 +140,19 @@ struct WebCatalog implements cells.Handle<WebCatalog> {
 
     fn EmitChanged(self) void { cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
 
-    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
-
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data webCatalogData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
-    }
-
     fn Refresh(self, session appcore.HttpSession) void {
-        var failure Option<values.Fault> = .None
-        while true {
-            const message = appcore.NewHttpMessage("GET", WebCatalogRemote())
-            const got = session.SendAndRead(message, streams.NoCancellable()) else fault {
-                failure = .Some(fault)
-                break
-            }
-            const bytes = got.Clone()
-            if message.StatusCode() != 200 return
-            const copy = values.NewOctets(bytes.Size() + 1)
-            copy.Write(0, bytes, 0, bytes.Size())
-            if self.Parse(copy.Text()) {
-                self.EmitChanged()
-            }
-            break
+        const message = appcore.NewHttpMessage("GET", WebCatalogRemote())
+        const got = session.SendAndRead(message, streams.NoCancellable()) else { return }
+        if message.StatusCode() != 200 return
+        if self.Parse(got.Text()) {
+            self.EmitChanged()
         }
     }
 
     fn Parse(self, jsonValue String) bool {
         const parser = jsondoc.NewParser()
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = parser.LoadFromData(jsonValue) else fault {
-                failure = .Some(fault)
-                break
-            }
-            break
-        }
-        match failure {
-            Some(e): {
-                return false
-            }
-            None: {}
-        }
+        const loaded = parser.LoadFromData(jsonValue) else { return false }
+        discard loaded
         const root = parser.GetRoot()
         if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return false
         const obj = root.GetObject()
@@ -245,14 +206,14 @@ struct WebCatalog implements cells.Handle<WebCatalog> {
         return list
     }
 
-    fn Install(self, entry WebEntry, done SourceFunc, &error Option<String>) void {
+    fn Install(self, entry WebEntry, $done fn() void, &error Option<String>) void {
         error = .None
         const exe = WebCatalogBrowserExecutable()
         if exe.IsNone() {
             error = .Some(Tr("Browser is not installed"))
             return
         }
-        error = DeskStartAndWait(cells.TextsOf([cells.OrEmpty(exe), "--install-webapp", entry.AppId(), entry.Url(), entry.Name(), entry.FormFactors(), entry.Icon()]), done)
+        error = DeskStartAndWait(cells.TextsOf([cells.OrEmpty(exe), "--install-webapp", entry.AppId(), entry.Url(), entry.Name(), entry.FormFactors(), entry.Icon()]), $done)
     }
 
     fn Uninstall(self, entry WebEntry) void {
@@ -263,20 +224,9 @@ struct WebCatalog implements cells.Handle<WebCatalog> {
 
     fn Open(self, entry WebEntry) void {
         if !values.FileExists(entry.DesktopPath()) return
-        var failure Option<values.Fault> = .None
-        while true {
-            const done = DeskLaunchFile(entry.DesktopPath()) else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            break
-        }
-        match failure {
-            Some(e): {
-                values.Warn("web app launch: " + e.Message)
-            }
-            None: {}
+        match DeskLaunchFile(entry.DesktopPath()) {
+            Ok(_): {}
+            Err(problem): values.Warn("web app launch: " + problem.Message)
         }
     }
 }
@@ -298,25 +248,13 @@ fn freshWebCatalog() WebCatalog {
 
 fn NewWebCatalog() WebCatalog {
     const made = freshWebCatalog()
-    var failure Option<values.Fault> = .None
-    while true {
-        discard made.Parse(DeskBundledWebApps())
-        break
-    }
-    match failure {
-        Some(e): {
-            values.Warn("web catalog: " + e.Message)
-        }
-        None: {}
-    }
+    discard made.Parse(DeskBundledWebApps())
     made
 }
 
 fn WebCatalogIdPrefix() String { "dev.sinty.browser.WebApp_" }
 
 fn WebCatalogRemote() String { "https://raw.githubusercontent.com/singularityos-lab/singularity-store/main/data/webapps.json" }
-
-fn WebCatalogBundled() String { "/dev/sinty/store/webapps.json" }
 
 fn WebCatalogValid(id String) bool {
     if id == "" || cells.Length(id) > 60 return false

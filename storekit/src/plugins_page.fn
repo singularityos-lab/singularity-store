@@ -267,26 +267,16 @@ fn PluginCatalogInstalled(p PluginEntry) bool {
     return values.IsDirectory(PluginCatalogInstallDir(p))
 }
 
-fn PluginCatalogTextOf(bytes values.Octets) String {
-    const sb = cells.NewWriter()
-    sb.Append(cells.Substring(bytes.Text(), 0, values.IntOfI64(i64.From(bytes.Size()))))
-    return sb.Text()
-}
+fn PluginCatalogTextOf(octets values.Octets) String { octets.Text() }
 
 fn PluginCatalogFetch(session appcore.HttpSession, url String) Result<values.Octets, values.Fault> {
-    if strings.StartsWith(url, "file://") {
-        var data = values.NoOctets()
-        const got = values.ReadFile(cells.OrEmpty(platform.FileForUri(url).GetPath())) else fault { return .Err(fault) }
-        data = got.Clone()
-        return .Ok(data.Copy())
-    }
+    if strings.StartsWith(url, "file://") return values.ReadFile(cells.OrEmpty(platform.FileForUri(url).GetPath()))
     const msg = appcore.NewHttpMessage("GET", url)
     const got = session.SendAndRead(msg, streams.NoCancellable()) else fault { return .Err(fault) }
-    const bytes = got.Clone()
     if msg.StatusCode() != 200 {
         return .Err(values.NewFault("GLib.IOError.FAILED", i18n.Fill1(Tr("Couldn't download the plugin catalog (%u)"), format.U32(msg.StatusCode()))))
     }
-    return .Ok(bytes)
+    return .Ok(got)
 }
 
 fn PluginCatalogAppInstalled(appId String) bool {
@@ -388,34 +378,21 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
     fn Load(self) void {
         self.Status().SetLabel(Tr("Loading plugins"))
         self.Status().SetVisible(true)
-        var failure Option<values.Fault> = .None
-        while true {
-            const done = self.Catalog().Load() else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            break
+        const done = self.Catalog().Load() else fault {
+            self.Status().SetLabel(fault.Message)
+            self.SetLoaded(false)
+            return
         }
-        match failure {
-            Some(e): {
-                self.Status().SetLabel(e.Message)
-                self.SetLoaded(false)
-                return
-            }
-            None: {}
-        }
+        discard done
         self.Status().SetVisible(false)
         self.BuildChips()
         self.Fill()
     }
 
     fn BuildChips(self) void {
-        var c Option<sit.WidgetRef> = .None
         while true {
-            c = self.Chips().GetFirstChild()
-            if !(!c.IsNone()) break
-            self.Chips().Remove(values.Must(c))
+            const c = self.Chips().GetFirstChild() else { break }
+            self.Chips().Remove(c)
         }
         const apps = cells.Texts()
         for p in self.Catalog().Entries().Items() {
@@ -466,11 +443,9 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
     }
 
     fn Fill(self) void {
-        var c Option<sit.WidgetRef> = .None
         while true {
-            c = self.List().GetFirstChild()
-            if !(!c.IsNone()) break
-            self.List().Remove(values.Must(c))
+            const c = self.List().GetFirstChild() else { break }
+            self.List().Remove(c)
         }
         var shown = 0
         for p in self.Catalog().Entries().Items() {
@@ -491,9 +466,9 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
         row.SetMarginBottom(4)
         row.SetMarginTop(row.GetMarginBottom())
         const info = p.AppId() + ".desktop"
-        const icon Option<sit.Image> = .Some(sit.NewImageFromIconName(cells.OrEmpty(p.Icon())) if !p.Icon().IsNone() else DeskEntryImage(info, ""))
-        values.Must(icon).SetPixelSize(48)
-        row.Append(values.Must(icon))
+        const icon = sit.NewImageFromIconName(cells.OrEmpty(p.Icon())) if !p.Icon().IsNone() else DeskEntryImage(info, "")
+        icon.SetPixelSize(48)
+        row.Append(icon)
         const textsValue = sit.NewBox(sit.Orientation.Vertical, 2)
         textsValue.SetHexpand(true)
         textsValue.SetValign(sit.Align.Center)
@@ -529,22 +504,12 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
             fibers.Start(fn() void capture($owner, $p2, btn) {
                 const outcome = owner.Catalog().Install(p2)
                 btn.SetSensitive(true)
-                var failure Option<values.Fault> = .None
-                while true {
-                    const done = outcome else fault {
-                        failure = .Some(fault)
-                        break
-                    }
-                    discard done
-                    btn.SetLabel(Tr("Remove"))
-                    break
-                }
-                match failure {
-                    Some(e): {
+                match outcome {
+                    Ok(_): btn.SetLabel(Tr("Remove"))
+                    Err(problem): {
                         btn.SetLabel(Tr("Get"))
-                        DeskToast(owner.base().AsWidget(), e.Message)
+                        DeskToast(owner.base().AsWidget(), problem.Message)
                     }
-                    None: {}
                 }
             })
         })

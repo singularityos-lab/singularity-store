@@ -1,10 +1,7 @@
 package storekit
 
-import gvariant
 import sinty
-import sinty.appcore
 import sinty.cells
-import sinty.i18n
 import sinty.values
 import sit
 
@@ -46,24 +43,12 @@ fn storeWindowFields() storeWindowData {
     }
 }
 
-fn freshStoreWindow() StoreWindow {
-    const base = unported("window.vala", "base widget Singularity.Widgets.Window")
-    StoreWindow { native = .Some(base) cell = cells.NewCell(storeWindowFields()) }
-}
-
-fn NewStoreWindow(app sit.Application) StoreWindow {
-    const made = freshStoreWindow()
-    made.base().Window.SetApplication(app)
-    made.base().SetTitle(Tr("Store"))
-    made.base().Window.SetDefaultSize(1100, 720)
-    made.base().ToolBar().SetIsStatic(true)
-    made.SetSidebar(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_window:21", "NewAppSidebar wants width i32"))
-    const closeAction = sit.NewSimpleAction("close", .None)
-    const owner = made.Clone()
-    const chosen = fn(parameter appcore.Variant) void capture($owner) {
-        owner.base().Window.Close()
-    }
-    discard closeAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-    values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAction)
+fn NewStoreWindow(host sinty.AppHost) StoreWindow {
+    const base = host.NewWindow(Tr("Store"), 1100, 720)
+    const made = StoreWindow { native = .Some(base) cell = cells.NewCell(storeWindowFields()) }
+    base.ToolBar().SetIsStatic(true)
+    made.SetMainStack(sit.NewStack())
+    made.SetSidebar(sinty.NewAppSidebar(200))
+    base.AddCommand("close", fn() void capture(base) { base.Window.Close() })
     made
 }

@@ -1,46 +1,10 @@
 package storekit
 
 import sinty.cells
-import sinty.i18n
 import sinty.jsondoc
 import sinty.values
 import std.format
 import std.text as strings
-
-struct packageToolData {
-    made bool
-}
-
-struct PackageTool implements cells.Handle<PackageTool> {
-    cell cells.Cell<packageToolData>
-
-    fn Clone(self) PackageTool { PackageTool { cell = self.cell.Clone() } }
-
-    fn Same(self, other PackageTool) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-}
-
-fn NoPackageTool() PackageTool { PackageTool { cell = cells.NullCell<packageToolData>() } }
-
-fn packageToolFields() packageToolData {
-
-    packageToolData {
-        made = true
-    }
-}
-
-fn freshPackageTool() PackageTool {
-
-    PackageTool { cell = cells.NewCell(packageToolFields()) }
-}
-
-fn NewPackageTool() PackageTool {
-    const made = freshPackageTool()
-    made
-}
 
 fn PackageToolOriginValue() String { "flatpak/flathub/" }
 
@@ -92,7 +56,6 @@ fn SetPackageToolRequested(fresh cells.Map<String, String>) void {
 }
 
 fn PackageToolCpak() bool {
-    if PackageToolProbed() >= 0 return PackageToolProbed() == 1
     if PackageToolProbed() < 0 {
         SetPackageToolProbed(1 if PackageToolProbe() else 0)
     }
@@ -100,24 +63,12 @@ fn PackageToolCpak() bool {
 }
 
 fn PackageToolRunJson(argv cells.List<String>) jsondoc.Node {
-    const outStr = DeskReadOutput(argv)
-    if outStr.IsNone() return jsondoc.NoNode()
-    var failure Option<values.Fault> = .None
-    while true {
-        const parser = jsondoc.NewParser()
-        const got = parser.LoadFromData(cells.OrEmpty(outStr)) else fault {
-            failure = .Some(fault)
-            break
-        }
-        return parser.GetRoot()
+    const written = DeskReadOutput(argv) else { return jsondoc.NoNode() }
+    const parser = jsondoc.NewParser()
+    match parser.LoadFromData(written) {
+        Ok(_): parser.GetRoot()
+        Err(_): jsondoc.NoNode()
     }
-    match failure {
-        Some(e): {
-            return jsondoc.NoNode()
-        }
-        None: {}
-    }
-    panic("not reached")
 }
 
 fn PackageToolProbe() bool {
@@ -243,20 +194,9 @@ fn PackageToolCanApprove() bool {
 
 fn PackageToolEnsureRemote() void {
     if PackageToolCpak() return
-    var failure Option<values.Fault> = .None
-    while true {
-        const done = DeskStart(cells.TextsOf(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]), false) else fault {
-            failure = .Some(fault)
-            break
-        }
-        discard done
-        break
-    }
-    match failure {
-        Some(e): {
-            values.Warn("flathub remote-add: " + e.Message)
-        }
-        None: {}
+    match DeskStart(cells.TextsOf(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]), false) {
+        Ok(_): {}
+        Err(problem): values.Warn("flathub remote-add: " + problem.Message)
     }
 }
 
@@ -367,60 +307,42 @@ fn PackageToolProgressPercent(line String, &error Option<String>, &status Option
     error = .None
     status = .None
     if !strings.StartsWith(line, "{") return -1
-    var failure Option<values.Fault> = .None
-    while true {
-        const parser = jsondoc.NewParser()
-        const got = parser.LoadFromData(line) else fault {
-            failure = .Some(fault)
-            break
+    const parser = jsondoc.NewParser()
+    const loaded = parser.LoadFromData(line) else { return -1 }
+    discard loaded
+    const ev = parser.GetRoot().GetObject()
+    const phase = ev.GetStringMemberWithDefault("phase", "")
+    if phase == "done" {
+        const msg = ev.GetStringMemberWithDefault("error", "")
+        if msg != "" {
+            error = .Some(msg)
         }
-        const ev = parser.GetRoot().GetObject()
-        const phase = ev.GetStringMemberWithDefault("phase", "")
-        if phase == "done" {
-            const msg = ev.GetStringMemberWithDefault("error", "")
-            if msg != "" {
-                error = .Some(strings.Copy(msg))
-            }
-            return 100
-        }
-        const total = ev.GetIntMemberWithDefault("objects_total", 0)
-        const done = ev.GetIntMemberWithDefault("objects_done", 0)
-        const percent = 0 if total <= 0 else values.IntOfI64(values.ClampI64(done * 100 / total, 0, 100))
-        status = .Some(PackageToolProgressStatus(phase, ev.GetStringMemberWithDefault("ref", ""), done, total, ev.GetIntMemberWithDefault("bytes_done", 0)))
-        return percent
+        return 100
     }
-    match failure {
-        Some(e): {
-            return -1
-        }
-        None: {}
-    }
-    panic("not reached")
+    const total = ev.GetIntMemberWithDefault("objects_total", 0)
+    const done = ev.GetIntMemberWithDefault("objects_done", 0)
+    const percent = 0 if total <= 0 else values.IntOfI64(values.ClampI64(done * 100 / total, 0, 100))
+    status = .Some(PackageToolProgressStatus(phase, ev.GetStringMemberWithDefault("ref", ""), done, total, ev.GetIntMemberWithDefault("bytes_done", 0)))
+    percent
 }
 
-fn PackageToolProgressStatus(phase String, ref String, done i64, total i64, bytes i64) String {
-    var what Option<String> = .None
-    if phase == "resolve" {
-        what = .Some(Tr("Resolving"))
-    }
-    if phase == "download" {
-        what = .Some(Tr("Downloading"))
-    }
-    if phase == "install" {
-        what = .Some(Tr("Installing"))
-    }
-    if phase != "resolve" && phase != "download" && phase != "install" {
-        what = .Some(strings.Copy(phase))
-    }
-    const parts = cells.NewWriterWith(cells.OrEmpty(what))
+fn PackageToolProgressStatus(phase String, ref String, done i64, total i64, octets i64) String {
+    const parts = cells.NewWriterWith(phaseName(phase))
     if ref != "" {
         parts.Append(" " + ref)
     }
     if total > 0 {
         parts.Append(" " + format.I64(done) + "/" + format.I64(total))
     }
-    if bytes > 0 {
-        parts.Append(" " + DeskSizeText(bytes))
+    if octets > 0 {
+        parts.Append(" " + DeskSizeText(octets))
     }
     return parts.Text()
+}
+
+fn phaseName(phase String) String {
+    if phase == "resolve" return Tr("Resolving")
+    if phase == "download" return Tr("Downloading")
+    if phase == "install" return Tr("Installing")
+    strings.Copy(phase)
 }

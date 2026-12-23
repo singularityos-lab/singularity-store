@@ -12,22 +12,6 @@ fn firstCheckDelay() u32 { 30 }
 
 fn dockSettleDelay() u32 { 5 }
 
-/// Shows a count of updates on the Store icon of every dock that listens.
-fn UpdateBadgePublish(count i32) void {
-    const bus = sinty.SessionBus() else { return }
-    bus.Emit("/com/canonical/Unity/LauncherEntry", "com.canonical.Unity.LauncherEntry", "Update", BadgeUpdate(count))
-}
-
-/// Describes a count of updates the way launchers read it.
-fn BadgeUpdate(count i32) sinty.Variant {
-    var state = sinty.NewVariantBuilder("a{sv}")
-    state.AddEntry("count", sinty.VariantInt64(i64.From(count)))
-    state.AddEntry("count-visible", sinty.VariantBool(count > 0))
-    sinty.VariantTuple2(sinty.VariantText(UpdateBadgeDesktopUri()), state.End())
-}
-
-fn UpdateBadgeDesktopUri() String { "application://dev.sinty.store.desktop" }
-
 struct checkerState {
     lastCount i32
     checking bool

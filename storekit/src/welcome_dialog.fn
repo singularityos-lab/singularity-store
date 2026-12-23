@@ -3,9 +3,8 @@ package storekit
 import sinty
 import sinty.appcore
 import sinty.cells
-import sinty.drawing
+import sinty.collections as col
 import sinty.fibers
-import sinty.i18n
 import sinty.jsondoc
 import sinty.numeric
 import sinty.platform
@@ -15,18 +14,50 @@ import sit
 import std.format
 import std.text as strings
 
+struct sceneSlot {
+    x f64
+    y f64
+    size f64
+}
+
+fn sceneWidth() f64 { 640.0 }
+
+fn sceneHeight() f64 { 340.0 }
+
+fn slotCount() i32 { 12 }
+
+fn sceneSlotOf(index i32) sceneSlot {
+    const places [f64] = [
+        190.0, 150.0, 76.0,
+        450.0, 150.0, 76.0,
+        108.0, 88.0, 58.0,
+        532.0, 88.0, 58.0,
+        118.0, 240.0, 54.0,
+        522.0, 240.0, 54.0,
+        42.0, 170.0, 42.0,
+        598.0, 170.0, 42.0,
+        250.0, 62.0, 40.0,
+        390.0, 62.0, 40.0,
+        262.0, 276.0, 38.0,
+        378.0, 276.0, 38.0
+    ]
+    const at = usize.From(index * 3)
+    sceneSlot { x = places[at] y = places[at + 1] size = places[at + 2] }
+}
+
 struct welcomeSceneData {
     center Option<sit.Paintable>
-    icons cells.List<sit.Paintable>
+    icons col.Vec<Option<sit.Paintable>>
     phase f64
     tick u32
 }
 
+/// A picture with an icon in the middle and the icons of applications floating around it.
 struct WelcomeScene implements cells.Handle<WelcomeScene> {
-    base sit.WidgetRef
+    native Option<sit.CustomWidget>
     cell cells.Cell<welcomeSceneData>
 
-    fn Clone(self) WelcomeScene { WelcomeScene { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) WelcomeScene { WelcomeScene { native = self.native cell = self.cell.Clone() } }
 
     fn Same(self, other WelcomeScene) bool { self.cell.Same(other.cell) }
 
@@ -34,166 +65,119 @@ struct WelcomeScene implements cells.Handle<WelcomeScene> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Center(self) Option<sit.Paintable> { cells.Read(self.cell, fn(data welcomeSceneData) Option<sit.Paintable> { data.center }) }
+    fn base(self) sit.CustomWidget { values.Must(self.native) }
 
-    fn SetCenter(self, value Option<sit.Paintable>) void { self.cell.Edit(fn(&data welcomeSceneData) void capture(value) { data.center = value }) }
-
-    fn Icons(self) cells.List<sit.Paintable> { cells.Read(self.cell, fn(data welcomeSceneData) cells.List<sit.Paintable> { data.icons.Clone() }) }
-
-    fn SetIcons(self, value cells.List<sit.Paintable>) void { self.cell.Edit(fn(&data welcomeSceneData) void capture(value) { data.icons = value.Clone() }) }
-
-    fn Phase(self) f64 { cells.Read(self.cell, fn(data welcomeSceneData) f64 { data.phase }) }
-
-    fn SetPhase(self, value f64) void { self.cell.Edit(fn(&data welcomeSceneData) void capture(value) { data.phase = value }) }
-
-    fn Tick(self) u32 { cells.Read(self.cell, fn(data welcomeSceneData) u32 { data.tick }) }
-
-    fn SetTick(self, value u32) void { self.cell.Edit(fn(&data welcomeSceneData) void capture(value) { data.tick = value }) }
-
-    fn SlotsValue(self) i32 {
-        return self.Icons().Size()
-    }
-
-    fn Animate(self) void {
-        const gtk = sit.SettingsGetDefault()
-        const wanted = self.base.GetMapped() && (gtk.IsNone() || unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:44", "member Sit.Settings.sit_enable_animations of Sit.Settings?"))
-        if wanted && self.Tick() == 0 {
-            const owner = self.Clone()
-            self.SetTick(self.base.AddTickCallback(fn(w sit.FrameClock) bool capture($owner) {
-                owner.SetPhase(numeric.Mod(values.RealOfI64(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:47", "member Singularity.Apps.Store.WelcomeScene.animate._lambda7_.clock of Sit.Widget").GetFrameTime()) / 1000000.0, 6.0) / 6.0)
-                owner.base.QueueDraw()
-                return true
-            }))
-        } else {
-            if !wanted && self.Tick() != 0 {
-                self.base.RemoveTickCallback(self.Tick())
-                self.SetTick(0)
-                self.SetPhase(0.0)
-                self.base.QueueDraw()
-            }
-        }
-    }
+    fn SlotsValue(self) i32 { slotCount() }
 
     fn SetIcon(self, slot i32, paintable sit.Paintable) void {
-        if slot < 0 || slot >= self.Icons().Size() return
-        self.Icons().Set(slot, paintable)
-        self.base.QueueDraw()
+        if slot < 0 || slot >= slotCount() return
+        self.cell.Edit(fn(&data welcomeSceneData) void capture(slot, paintable) { data.icons.Set(slot, .Some(paintable)) })
+        self.base().QueueDraw()
     }
 
-    fn Measure(self, orientation sit.Orientation, forSize i32, &minimum i32, &natural i32, &minimumBaseline i32, &naturalBaseline i32) void {
-        naturalBaseline = -1
-        minimumBaseline = (naturalBaseline + 0)
-        minimum = 280 if orientation == sit.Orientation.Horizontal else 150
-        natural = values.IntOfF64(WelcomeSceneW()) if orientation == sit.Orientation.Horizontal else values.IntOfF64(WelcomeSceneH())
+    fn tick(self) u32 { cells.Read(self.cell, fn(data welcomeSceneData) u32 { data.tick }) }
+
+    fn moveTo(self, phase f64) void {
+        self.cell.Edit(fn(&data welcomeSceneData) void capture(phase) { data.phase = phase })
+        self.base().QueueDraw()
     }
 
-    fn Snapshot(self, snapshot sit.Snapshot) void {
-        const width = f64.From(self.base.GetWidth())
-        const height = f64.From(self.base.GetHeight())
-        const scale = numeric.Min(width / WelcomeSceneW(), height / WelcomeSceneH())
-        const dx = (width - WelcomeSceneW() * scale) / 2.0
-        const dy = (height - WelcomeSceneH() * scale) / 2.0
-        const bounds Option<sit.WidgetBounds> = .Some(sit.WidgetBounds { X = values.Single(dx) Y = values.Single(dy) Width = values.Single(WelcomeSceneW() * scale) Height = values.Single(WelcomeSceneH() * scale) })
-        const outline = bounds
-        const radius = values.Single(18.0 * scale)
-        const rounded =
-        const shadow = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.2800000011920929 }
-        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:84", "AppendOutsetShadow wants x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64")
-        unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:85", "PushRoundedClip wants x f64, y f64, width f64, height f64, radius f64")
-        const cr = unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:87", "AppendCairo wants x f64, y f64, width f64, height f64, draw fn(Canvas) void")
-        cr.Translate(dx, dy)
-        cr.Scale(scale, scale)
-        self.Glow(cr)
-        var i = 0
-        while i < self.Icons().Size() {
-            if self.Icons().At(i).IsNull() {
-                i += 1
-                continue
-            }
-            const size = WelcomeSceneSlots().At(i * 3 + 2)
-            const bob = numeric.Sin((self.Phase() + f64.From(i) * 0.13) * 2.0 * numeric.Pi()) * 4.0
-            WelcomeSceneDrawIcon(snapshot, self.Icons().At(i), dx, dy, scale, WelcomeSceneSlots().At(i * 3), WelcomeSceneSlots().At(i * 3 + 1) + bob, size)
-            i += 1
+    fn animate(self) void {
+        const wanted = self.base().GetMapped() && sinty.AnimationsEnabled()
+        if wanted && self.tick() == 0 {
+            const owner = self.Clone()
+            const started = self.base().AddTickCallback(fn(clock sit.FrameClock) bool capture($owner) {
+                owner.moveTo(numeric.Mod(values.RealOfI64(clock.GetFrameTime()) / 1000000.0, 6.0) / 6.0)
+                true
+            })
+            self.cell.Edit(fn(&data welcomeSceneData) void capture(started) { data.tick = started })
+            return
         }
-        if !self.Center().IsNone() {
-            WelcomeSceneDrawIcon(snapshot, values.Must(self.Center()), dx, dy, scale, WelcomeSceneW() / 2.0, WelcomeSceneH() / 2.0, 132.0)
+        if !wanted && self.tick() != 0 {
+            self.base().RemoveTickCallback(self.tick())
+            self.cell.Edit(fn(&data welcomeSceneData) void { data.tick = 0 })
+            self.moveTo(0.0)
+        }
+    }
+
+    fn draw(self, snapshot sit.Snapshot, w i32, h i32) void {
+        const width = f64.From(w)
+        const height = f64.From(h)
+        const scale = numeric.Min(width / sceneWidth(), height / sceneHeight())
+        const dx = (width - sceneWidth() * scale) / 2.0
+        const dy = (height - sceneHeight() * scale) / 2.0
+        const radius = 18.0 * scale
+        const shadow = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.28 }
+        snapshot.AppendOutsetShadow(dx, dy, sceneWidth() * scale, sceneHeight() * scale, radius, shadow, 0.0, 12.0 * scale, 0.0, 30.0 * scale)
+        snapshot.PushRoundedClip(dx, dy, sceneWidth() * scale, sceneHeight() * scale, radius)
+        const accent = self.base().GetColor()
+        snapshot.AppendCairo(dx, dy, sceneWidth() * scale, sceneHeight() * scale, fn(cr sit.Canvas) void capture(accent, dx, dy, scale) {
+            cr.Translate(dx, dy)
+            cr.Scale(scale, scale)
+            drawGlow(cr, accent)
+        })
+        const phase = cells.Read(self.cell, fn(data welcomeSceneData) f64 { data.phase })
+        for index in range(0, slotCount(), 1) {
+            const icon = cells.Read(self.cell, fn(data welcomeSceneData) Option<sit.Paintable> capture(index) { data.icons.At(index) }) else { continue }
+            const slot = sceneSlotOf(index)
+            const bob = numeric.Sin((phase + f64.From(index) * 0.13) * 2.0 * numeric.Pi()) * 4.0
+            drawSceneIcon(snapshot, icon, dx + slot.x * scale, dy + (slot.y + bob) * scale, slot.size * scale)
+        }
+        match cells.Read(self.cell, fn(data welcomeSceneData) Option<sit.Paintable> { data.center }) {
+            Some(center): drawSceneIcon(snapshot, center, dx + sceneWidth() / 2.0 * scale, dy + sceneHeight() / 2.0 * scale, 132.0 * scale)
+            None: {}
         }
         snapshot.Pop()
     }
-
-    fn Glow(self, cr sit.Canvas) void {
-        cr.SetSourceRgb(0x0e / 255.0, 0x0f.0 / 255.0, 0x12.0 / 255.0)
-        cr.Paint()
-        const a = self.base.GetColor()
-        const g = drawing.RadialInk(WelcomeSceneW() / 2.0, WelcomeSceneH() / 2.0, 10.0, WelcomeSceneW() / 2.0, WelcomeSceneH() / 2.0, 300.0)
-        g.AddStop(0.0, a.Red, a.Green, a.Blue, 0.55)
-        g.AddStop(0.45, a.Red, a.Green, a.Blue, 0.16)
-        g.AddStop(1.0, a.Red, a.Green, a.Blue, 0.0)
-        g.Apply(cr)
-        cr.Paint()
-    }
 }
 
-fn NoWelcomeScene() WelcomeScene { WelcomeScene { base = sit.NoWidget() cell = cells.NullCell<welcomeSceneData>() } }
-
-fn welcomeSceneFields() welcomeSceneData {
-    const items = cells.NewList<sit.Paintable>(fn(value sit.Paintable) sit.Paintable { value }, fn(left sit.Paintable, right sit.Paintable) bool { false })
-    items.Resize(WelcomeSceneSlots().Size() / 3, unported("", "no empty value for Sit.Paintable"))
-    welcomeSceneData {
-        center = .None
-        icons = items.Clone()
-        phase = 0.0
-        tick = 0
-    }
+fn drawSceneIcon(snapshot sit.Snapshot, icon sit.Paintable, x f64, y f64, size f64) void {
+    snapshot.Save()
+    snapshot.Translate(x - size / 2.0, y - size / 2.0)
+    snapshot.AppendPaintable(icon, size, size)
+    snapshot.Restore()
 }
 
-fn freshWelcomeScene() WelcomeScene {
-    const base = unported("welcome_dialog.vala", "base widget Sit.Widget")
-    WelcomeScene { base = base cell = cells.NewCell(welcomeSceneFields()) }
+fn drawGlow(cr sit.Canvas, accent sit.Rgba) void {
+    cr.SetSourceRgb(14.0 / 255.0, 15.0 / 255.0, 18.0 / 255.0)
+    cr.Paint()
+    const x = sceneWidth() / 2.0
+    const y = sceneHeight() / 2.0
+    const glow = sit.NewRadialGradient(x, y, 10.0, x, y, 300.0)
+    glow.AddColorStopRgba(0.0, accent.Red, accent.Green, accent.Blue, 0.55)
+    glow.AddColorStopRgba(0.45, accent.Red, accent.Green, accent.Blue, 0.16)
+    glow.AddColorStopRgba(1.0, accent.Red, accent.Green, accent.Blue, 0.0)
+    cr.SetSource(glow)
+    cr.Paint()
 }
+
+fn NoWelcomeScene() WelcomeScene { WelcomeScene { native = .None cell = cells.NullCell<welcomeSceneData>() } }
 
 fn NewWelcomeScene(centerIcon String) WelcomeScene {
-    const made = freshWelcomeScene()
-    made.base.AddCssClass("store-welcome-scene")
-    const theme = sit.IconThemeGetForDisplay(values.Must(sit.DisplayGetDefault()))
-    made.SetCenter(.Some(theme.LookupIcon(centerIcon, unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:32", "null for [String]"), 256, 1, sit.TextDirection.None, 0)))
-    const gtk = sit.SettingsGetDefault()
-    if !gtk.IsNone() {
-        const owner = made.Clone()
-        const handler = values.Must(gtk).OnNotify("sit-enable-animations", fn() void capture($owner) {
-            owner.Animate()
-        })
-        discard made.base.OnDestroy(fn() void capture(gtk) {
-            unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:36", "call GLib.Object.disconnect on Sit.Settings?")
-        })
+    const widget = sit.NewCustomWidget("store-welcome-scene")
+    var icons = col.NewVec<Option<sit.Paintable>>()
+    var index = 0
+    while index < slotCount() {
+        icons.Push(.None)
+        index += 1
     }
-    const owner = made.Clone()
-    discard made.base.OnMap(fn() void capture($owner) {
-        owner.Animate()
+    const display = values.Must(sit.DisplayGetDefault())
+    const center = sit.IconThemeGetForDisplay(display).LookupIcon(centerIcon, [], 256, 1, .None, 0).AsPaintable()
+    const scene = WelcomeScene { native = .Some(widget) cell = cells.NewCell(welcomeSceneData { center = .Some(center) icons = icons phase = 0.0 tick = 0 }) }
+    widget.OnMeasure(fn(orientation sit.Orientation, across i32) sit.CustomMeasure {
+        discard across
+        const wide = orientation == sit.Orientation.Horizontal
+        sit.CustomMeasure { Minimum = 280 if wide else 150 Natural = 640 if wide else 340 MinimumBaseline = -1 NaturalBaseline = -1 }
     })
-    const owner2 = made.Clone()
-    discard made.base.OnUnmap(fn() void capture($owner2) {
-        owner2.Animate()
-    })
-    made
-}
-
-fn WelcomeSceneW() f64 { 640.0 }
-
-fn WelcomeSceneH() f64 { 340.0 }
-
-@threadlocal
-var welcomeSceneSlotsKept cells.List<f64> = cells.RealsOf([190.0, 150.0, 76.0, 450.0, 150.0, 76.0, 108.0, 88.0, 58.0, 532.0, 88.0, 58.0, 118.0, 240.0, 54.0, 522.0, 240.0, 54.0, 42.0, 170.0, 42.0, 598.0, 170.0, 42.0, 250.0, 62.0, 40.0, 390.0, 62.0, 40.0, 262.0, 276.0, 38.0, 378.0, 276.0, 38.0])
-
-fn WelcomeSceneSlots() cells.List<f64> { welcomeSceneSlotsKept.With(fn(value cells.List<f64>) cells.List<f64> { value.Clone() }) }
-
-fn WelcomeSceneDrawIcon(snapshot sit.Snapshot, icon sit.Paintable, dx f64, dy f64, scale f64, cx f64, cy f64, size f64) void {
-    const s = size * scale
-    snapshot.Save()
-    const area = sit.WidgetPoint { X = 0.0 Y = 0.0 }
-    snapshot.Translate(area.X, area.Y)
-    unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:106", "call Sit.Paintable.snapshot on Sit.Paintable")
-    snapshot.Restore()
+    const drawn = scene.Clone()
+    widget.OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($drawn) { drawn.draw(snapshot, width, height) })
+    const changed = scene.Clone()
+    sinty.OnMotionChangedFor(widget, fn() void capture($changed) { changed.animate() })
+    const mapped = scene.Clone()
+    discard widget.OnMap(fn() void capture($mapped) { mapped.animate() })
+    const unmapped = scene.Clone()
+    discard widget.OnUnmap(fn() void capture($unmapped) { unmapped.animate() })
+    scene
 }
 
 struct welcomeDialogData {
@@ -294,18 +278,9 @@ struct WelcomeDialog implements cells.Handle<WelcomeDialog> {
 
     fn EmitDiscoverCollection(self) void { cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.discoverCollectionEvent.Clone() }).Emit(true) }
 
-    fn ForgetDiscoverCollection(self, id u64) void { cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.discoverCollectionEvent.Clone() }).Disconnect(id) }
-
     fn OnDismissed(self, $handler fn(bool) void) u64 { cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.dismissedEvent.Clone() }).Connect($handler) }
 
     fn EmitDismissed(self, showAgain bool) void { cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.dismissedEvent.Clone() }).Emit(showAgain) }
-
-    fn ForgetDismissed(self, id u64) void { cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.dismissedEvent.Clone() }).Disconnect(id) }
-
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.discoverCollectionEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data welcomeDialogData) cells.Signal<bool> { data.dismissedEvent.Clone() }).Disconnect(id)
-    }
 
     fn Page(self) i32 {
         return self.Current()
@@ -327,26 +302,26 @@ struct WelcomeDialog implements cells.Handle<WelcomeDialog> {
     }
 
     fn AddPage(self, scene WelcomeScene, title String, body String) void {
-        const colValue = sit.NewBox(sit.Orientation.Vertical, 0)
-        colValue.SetMarginStart(32)
-        colValue.SetMarginEnd(32)
-        scene.base.SetVexpand(true)
-        scene.base.SetMarginTop(4)
-        scene.base.SetMarginBottom(24)
-        colValue.Append(scene.base)
+        const column = sit.NewBox(sit.Orientation.Vertical, 0)
+        column.SetMarginStart(32)
+        column.SetMarginEnd(32)
+        scene.base().SetVexpand(true)
+        scene.base().SetMarginTop(4)
+        scene.base().SetMarginBottom(24)
+        column.Append(scene.base())
         const titleLbl = sit.NewLabel(title)
         titleLbl.AddCssClass("store-welcome-title")
         titleLbl.SetWrap(true)
         titleLbl.SetJustify(sit.Justification.Center)
-        colValue.Append(titleLbl)
+        column.Append(titleLbl)
         const bodyLbl = sit.NewLabel(body)
         bodyLbl.AddCssClass("store-welcome-body")
         bodyLbl.SetWrap(true)
         bodyLbl.SetJustify(sit.Justification.Center)
         bodyLbl.SetMaxWidthChars(52)
         bodyLbl.SetHalign(sit.Align.Center)
-        colValue.Append(bodyLbl)
-        discard self.Stack().AddNamed(colValue, format.I32(self.Pages()))
+        column.Append(bodyLbl)
+        discard self.Stack().AddNamed(column, format.I32(self.Pages()))
         self.SetPages(self.Pages() + 1)
     }
 
@@ -407,41 +382,28 @@ struct WelcomeDialog implements cells.Handle<WelcomeDialog> {
         fibers.Start(fn() void capture($owner2, $msg2) {
             const outcome = owner2.Session().SendAndRead(msg2, streams.NoCancellable())
             owner2.SetPending(owner2.Pending() - 1)
-            var failure Option<values.Fault> = .None
-            while true {
-                const got = outcome else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const bytes = got.Clone()
-                const parser = jsondoc.NewParser()
-                const got2 = parser.LoadFromData(bytes.Text()) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const root = parser.GetRoot()
-                if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return
-                const rootObj = root.GetObject()
-                if !rootObj.HasMember("hits") return
-                const slot = values.NewIntVar(0)
-                const owner = owner2.Clone()
-                const slot2 = slot.Clone()
-                rootObj.GetArrayMember("hits").ForeachElement(fn(arr jsondoc.Array, i u32, node jsondoc.Node) void capture($owner, $slot2) {
-                    if node.GetNodeType() != jsondoc.NodeType.Object return
-                    const hit = node.GetObject()
-                    if hit.HasMember("icon") && !hit.GetNullMember("icon") {
-                        const before = slot2.Get()
-                        slot2.Set(slot2.Get() + 1)
-                        owner.LoadIcon(hit.GetStringMember("icon"), owner.FlathubScene(), before)
-                    }
-                })
-                break
+            const data = outcome else {
+                owner2.SetFlathubRequested(false)
+                return
             }
-            match failure {
-                Some(e): {
-                    owner2.SetFlathubRequested(false)
+            const parser = jsondoc.NewParser()
+            const loaded = parser.LoadFromData(data.Text()) else {
+                owner2.SetFlathubRequested(false)
+                return
+            }
+            discard loaded
+            const root = parser.GetRoot()
+            if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Object return
+            const rootObj = root.GetObject()
+            if !rootObj.HasMember("hits") return
+            var slot = 0
+            for node in rootObj.GetArrayMember("hits").GetElements().Items() {
+                if node.GetNodeType() != jsondoc.NodeType.Object continue
+                const hit = node.GetObject()
+                if hit.HasMember("icon") && !hit.GetNullMember("icon") {
+                    owner2.LoadIcon(hit.GetStringMember("icon"), owner2.FlathubScene(), slot)
+                    slot += 1
                 }
-                None: {}
             }
         })
     }
@@ -449,16 +411,10 @@ struct WelcomeDialog implements cells.Handle<WelcomeDialog> {
     fn LoadIcon(self, url String, scene WelcomeScene, slot i32) void {
         if slot >= scene.SlotsValue() || url == "" return
         if !strings.StartsWith(url, "http://") && !strings.StartsWith(url, "https://") {
-            var failure Option<values.Fault> = .None
-            while true {
-                const file = platform.FileForUri(url) if strings.StartsWith(url, "file://") else platform.FileForPath(url)
-                const got = IconPaintableFromBytes(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:341", "call GLib.File.load_bytes on GLib.File?"), 128) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                scene.SetIcon(slot, got)
-                break
-            }
+            const path = cells.OrEmpty(platform.FileForUri(url).GetPath()) if strings.StartsWith(url, "file://") else strings.Copy(url)
+            const data = values.ReadFile(path) else { return }
+            const picture = IconPaintableFromBytes(data, 128) else { return }
+            scene.SetIcon(slot, picture)
             return
         }
         const msg = appcore.NewHttpMessage("GET", url)
@@ -469,20 +425,9 @@ struct WelcomeDialog implements cells.Handle<WelcomeDialog> {
         fibers.Start(fn() void capture($owner, $msg2, $scene2, slot) {
             const outcome = owner.Session().SendAndRead(msg2, streams.NoCancellable())
             owner.SetPending(owner.Pending() - 1)
-            var failure Option<values.Fault> = .None
-            while true {
-                const got = outcome else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                const bytes = got.Clone()
-                const got2 = IconPaintableFromBytes(bytes, 128) else fault {
-                    failure = .Some(fault)
-                    break
-                }
-                scene2.SetIcon(slot, got2)
-                break
-            }
+            const data = outcome else { return }
+            const picture = IconPaintableFromBytes(data, 128) else { return }
+            scene2.SetIcon(slot, picture)
         })
     }
 
@@ -523,21 +468,18 @@ fn welcomeDialogFields() welcomeDialogData {
     }
 }
 
-fn freshWelcomeDialog() WelcomeDialog {
-    const base = sinty.NewApplicationDialog(.None, "", 460, true)
+fn freshWelcomeDialog(app sit.Application) WelcomeDialog {
+    const base = sinty.NewApplicationDialog(.Some(app), "", 720, true)
     WelcomeDialog { native = .Some(base) cell = cells.NewCell(welcomeDialogFields()) }
 }
 
 fn NewWelcomeDialog(app sit.Application, parent sit.Window, withCollection bool) WelcomeDialog {
-    const made = freshWelcomeDialog()
-    unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:168", "base constructor")
+    const made = freshWelcomeDialog(app)
     made.base().Window.SetTransientFor(parent)
     made.base().Window.SetDefaultSize(720, 640)
     made.base().Window.SetResizable(false)
     made.Session().SetTimeout(12)
-    const provider = sit.NewCssProvider()
-    provider.LoadFromString(WelcomeDialogCss())
-    sit.StyleContextAddProviderForDisplay(values.Must(sit.DisplayGetDefault()), provider, values.UintOfI32(unported("_home_mirko_artifacts_singularity-desktop-claude-main_port_lane19_vala_singularity-store_welcome_dialog:176", "constant Sit.STYLE_PROVIDER_PRIORITY_APPLICATION")))
+    sinty.LoadCssUnderTheme(WelcomeDialogCss())
     made.SetStack(sit.NewStack())
     made.Stack().SetHexpand(true)
     made.Stack().SetVexpand(true)
@@ -553,20 +495,14 @@ fn NewWelcomeDialog(app sit.Application, parent sit.Window, withCollection bool)
         made.SetCollectionScene(NewWelcomeScene("emblem-singularity"))
         made.AddPage(made.CollectionScene(), Tr("Singularity Apps"), Tr("Native apps built for this desktop."))
     }
-    var names = cells.Texts()
-    var i = 0
-    while i < made.Pages() {
-        names.Add("")
-        i += 1
-    }
-    made.SetIsland(sinty.NewStepIsland(values.Must(names.Clone())))
+    made.SetIsland(stepsOf(made.Pages()))
     made.Island().Root.SetMarginBottom(4)
     const owner = made.Clone()
     discard made.Island().OnBackClicked(fn() void capture($owner) {
         owner.Go(owner.Current() - 1)
     })
     const owner2 = made.Clone()
-    discard made.Island().OnNextClicked(fn() void capture($owner2) { discard owner2.OnNextClicked() })
+    discard made.Island().OnNextClicked(fn() void capture($owner2) { owner2.OnNextClicked() })
     made.SetDontShow(sit.NewCheckButtonWithLabel(Tr("Don't show this again")))
     made.DontShow().SetHalign(sit.Align.Center)
     made.DontShow().SetMarginBottom(14)
@@ -578,7 +514,7 @@ fn NewWelcomeDialog(app sit.Application, parent sit.Window, withCollection bool)
     made.Go(0)
     made.SetWatching(true)
     const owner3 = made.Clone()
-    discard made.Monitor().OnChanged(fn(value1 bool) void capture($owner3) { discard owner3.OnNetworkChanged(value1) })
+    discard made.Monitor().Changed().Connect(fn(online bool) void capture($owner3) { owner3.OnNetworkChanged(online) })
     if made.Monitor().Online() {
         made.LoadFlathubIcons()
     }
@@ -595,6 +531,12 @@ fn NewWelcomeDialog(app sit.Application, parent sit.Window, withCollection bool)
         return false
     })
     made
+}
+
+fn stepsOf(pages i32) sinty.StepIsland {
+    if pages == 1 return sinty.NewStepIsland([""])
+    if pages == 2 return sinty.NewStepIsland(["", ""])
+    sinty.NewStepIsland(["", "", ""])
 }
 
 fn WelcomeDialogPopularUrl() String { "https://flathub.org/api/v2/collection/popular?page=1&per_page=30" }

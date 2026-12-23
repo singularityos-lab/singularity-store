@@ -40,57 +40,29 @@ struct SxiClient implements cells.Handle<SxiClient> {
 
     fn EmitChanged(self) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
 
-    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
-
     fn OnProgress(self, $handler fn(String, String, i64, i64) void) u64 { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Connect(fn(value sxiClientProgress) void capture($handler) { handler(value.appId, value.stage, value.done, value.total) }) }
 
     fn EmitProgress(self, appId String, stage String, done i64, total i64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Emit(sxiClientProgress { appId = strings.Copy(appId) stage = strings.Copy(stage) done = done total = total }) }
-
-    fn ForgetProgress(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Disconnect(id) }
 
     fn OnFinished(self, $handler fn(String, String) void) u64 { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Connect(fn(value sxiClientFinished) void capture($handler) { handler(value.appId, value.error) }) }
 
     fn EmitFinished(self, appId String, error String) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Emit(sxiClientFinished { appId = strings.Copy(appId) error = strings.Copy(error) }) }
 
-    fn ForgetFinished(self, id u64) void { cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Disconnect(id) }
+    fn Available(self) bool { SxiReachable() }
 
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientProgress> { data.progressEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data sxiClientData) cells.Signal<sxiClientFinished> { data.finishedEvent.Clone() }).Disconnect(id)
-    }
+    fn Open(self) void { SxiConnect(self) }
 
-    fn Available(self) bool {
-        return false
-    }
+    fn ListAvailable(self) jsondoc.Array { SxiList("ListAvailable") }
 
-    fn Open(self) void {
+    fn ListInstalled(self) jsondoc.Array { SxiList("ListInstalled") }
 
-    }
+    fn Refresh(self) Result<bool, values.Fault> { SxiRefresh() }
 
-    fn ListAvailable(self) jsondoc.Array {
-        return jsondoc.NoArray()
-    }
+    fn Follow(self, appId String, bar sit.WidgetRef) void { SxiFollow(appId, bar) }
 
-    fn ListInstalled(self) jsondoc.Array {
-        return jsondoc.NoArray()
-    }
+    fn Install(self, appId String) Result<bool, values.Fault> { SxiChange("Install", appId) }
 
-    fn Refresh(self) Result<bool, values.Fault> {
-        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
-    }
-
-    fn Follow(self, appId String, bar sit.WidgetRef) void {
-
-    }
-
-    fn Install(self, appId String) Result<bool, values.Fault> {
-        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
-    }
-
-    fn Remove(self, appId String) Result<bool, values.Fault> {
-        return .Err(values.NewFault("GLib.IOError.FAILED", ""))
-    }
+    fn Remove(self, appId String) Result<bool, values.Fault> { SxiChange("Remove", appId) }
 }
 
 fn NoSxiClient() SxiClient { SxiClient { cell = cells.NullCell<sxiClientData>() } }
@@ -113,10 +85,6 @@ fn NewSxiClient() SxiClient {
     const made = freshSxiClient()
     made
 }
-
-fn SxiClientBusName() String { "dev.sinty.SXI1" }
-
-fn SxiClientObjectPath() String { "/dev/sinty/SXI1" }
 
 @threadlocal
 var sxiClientSystemBuildValueKept Option<String> = .None

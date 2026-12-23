@@ -20,6 +20,12 @@ fn DeskTag(widget sit.WidgetRef, name String) String { cells.OrEmpty(sinty.Widge
 /// Does what a click on the button does.
 fn DeskPress(button sit.Button) void { button.Click() }
 
+/// Runs an "app." action by name, as a click on its menu item does.
+fn DeskRunAction(name String) void {
+    const running = sit.ApplicationGetDefault() else { return }
+    running.ActivateAction(name, .None)
+}
+
 fn DeskOpenAppSettings() void { discard sinty.OpenAppSettings("dev.sinty.store") }
 
 fn DeskOpenSettings(page String) void {

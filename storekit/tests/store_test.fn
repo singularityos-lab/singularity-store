@@ -83,3 +83,27 @@ test "the bundled catalog of web apps is read" {
     const catalog = parsed(bundledWebApps())
     testing.Assert(catalog.GetArrayMember("apps").GetLength() > 10)
 }
+
+test "the output of an install is read line by line" {
+    const pending = values.OctetsOfText("  one \rtwo\nthr")
+    testing.Assert(cells.IsText(takeLine(pending), "one"))
+    testing.Assert(cells.IsText(takeLine(pending), "two"))
+    testing.Assert(takeLine(pending).IsNone())
+    pending.AddAll(values.OctetsOfText("ee\n"))
+    testing.Assert(cells.IsText(takeLine(pending), "three"))
+    testing.Equal(pending.Size(), 0)
+}
+
+test "the progress of an install is read from its events" {
+    var problem Option<String> = .None
+    var status Option<String> = .None
+    testing.Equal(PackageToolProgressPercent("plain", &problem, &status), -1)
+    testing.Equal(PackageToolProgressPercent("{broken", &problem, &status), -1)
+    testing.Equal(PackageToolProgressPercent("{\"phase\":\"download\",\"ref\":\"app\",\"objects_total\":8,\"objects_done\":2}", &problem, &status), 25)
+    testing.Assert(cells.IsText(status, "Downloading app 2/8"))
+    testing.Equal(PackageToolProgressPercent("{\"phase\":\"done\",\"error\":\"no space\"}", &problem, &status), 100)
+    testing.Assert(cells.IsText(problem, "no space"))
+    testing.Assert(status.IsNone())
+    testing.Equal(StoreAppInstallPercent("Installing 1/1 42%"), 42)
+    testing.Equal(StoreAppInstallPercent("done"), -1)
+}

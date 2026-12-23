@@ -1,48 +1,22 @@
 package storekit
 
+import sinty
 import sinty.cells
 
-struct updateBadgeData {
-    made bool
+fn UpdateBadgeListUpdateIds() cells.List<String> { PackageToolUpdateIds() }
+
+/// Shows a count of updates on the Store icon of every dock that listens.
+fn UpdateBadgePublish(count i32) void {
+    const bus = sinty.SessionBus() else { return }
+    bus.Emit("/com/canonical/Unity/LauncherEntry", "com.canonical.Unity.LauncherEntry", "Update", BadgeUpdate(count))
 }
 
-struct UpdateBadge implements cells.Handle<UpdateBadge> {
-    cell cells.Cell<updateBadgeData>
-
-    fn Clone(self) UpdateBadge { UpdateBadge { cell = self.cell.Clone() } }
-
-    fn Same(self, other UpdateBadge) bool { self.cell.Same(other.cell) }
-
-    fn IsNull(self) bool { self.cell.IsNull() }
-
-    fn Id(self) u64 { self.cell.Id() }
-}
-
-fn NoUpdateBadge() UpdateBadge { UpdateBadge { cell = cells.NullCell<updateBadgeData>() } }
-
-fn updateBadgeFields() updateBadgeData {
-
-    updateBadgeData {
-        made = true
-    }
-}
-
-fn freshUpdateBadge() UpdateBadge {
-
-    UpdateBadge { cell = cells.NewCell(updateBadgeFields()) }
-}
-
-fn NewUpdateBadge() UpdateBadge {
-    const made = freshUpdateBadge()
-    made
+/// Describes a count of updates the way launchers read it.
+fn BadgeUpdate(count i32) sinty.Variant {
+    var state = sinty.NewVariantBuilder("a{sv}")
+    state.AddEntry("count", sinty.VariantInt64(i64.From(count)))
+    state.AddEntry("count-visible", sinty.VariantBool(count > 0))
+    sinty.VariantTuple2(sinty.VariantText(UpdateBadgeDesktopUri()), state.End())
 }
 
 fn UpdateBadgeDesktopUri() String { "application://dev.sinty.store.desktop" }
-
-fn UpdateBadgeListUpdateIds() cells.List<String> {
-    return PackageToolUpdateIds()
-}
-
-fn UpdateBadgePublish(count i32) void {
-
-}
