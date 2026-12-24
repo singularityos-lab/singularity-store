@@ -46,6 +46,7 @@ fn sceneSlotOf(index i32) sceneSlot {
 }
 
 fn iconAt(icons col.Vec<Option<sit.Paintable>>, index i32) Option<sit.Paintable> {
+    if index < 0 || index >= icons.Len() return .None
     var found Option<sit.Paintable> = .None
     icons.Visit(index, fn(icon Option<sit.Paintable>) void capture(&found) { found = icon })
     found
