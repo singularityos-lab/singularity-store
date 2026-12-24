@@ -42,6 +42,7 @@ struct storeAppData {
     updateAllAction Option<sit.SimpleAction>
     currentSearchQuery String
     currentDetailAppId String
+    detailReturn String
     startupView Option<String>
     startupQuery Option<String>
     discoverSpinner Option<sit.Spinner>
@@ -208,6 +209,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
     fn CurrentDetailAppId(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.currentDetailAppId) }) }
 
     fn SetCurrentDetailAppId(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.currentDetailAppId = strings.Copy(value) }) }
+
+    /// The page that opened the details, where Back returns.
+    fn DetailReturn(self) String { cells.Read(self.cell, fn(data storeAppData) String { strings.Copy(data.detailReturn) }) }
+
+    fn SetDetailReturn(self, value String) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.detailReturn = strings.Copy(value) }) }
 
     fn StartupView(self) Option<String> { cells.Read(self.cell, fn(data storeAppData) Option<String> { cells.CopyOption(data.startupView) }) }
 
@@ -414,6 +420,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.ShowWindow()
         self.GtkSearchEntry().SetText("")
         self.ShowAppDetail(appId)
+        self.SetDetailReturn("")
     }
 
     fn OpenSearch(self, query String) void {
@@ -719,6 +726,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn OnBackClicked(self) void {
+        if self.MainStack().GetVisibleChildName() == "detail" && self.DetailReturn() == "search" {
+            self.MainStack().SetVisibleChildName("search")
+            return
+        }
         self.ShowView(self.CurrentNav())
         self.BackButton().SetVisible(false)
         self.GtkSearchEntry().SetText("")
@@ -1922,7 +1933,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             return false
         }
         const updateAllBtn = sit.NewButtonWithLabel(Tr("Update All"))
-        updateAllBtn.AddCssClass("suggested-action")
+        updateAllBtn.AddCssClass("singularity-bubble-button")
         updateAllBtn.SetHalign(sit.Align.End)
         updateAllBtn.SetMarginBottom(12)
         const owner = self.Clone()
@@ -1955,8 +1966,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             nameLbl.SetEllipsize(sit.EllipsizeMode.End)
             hbox.Append(nameLbl)
             const updateBtn = sit.NewButtonWithLabel(Tr("Update"))
-            updateBtn.AddCssClass("suggested-action")
-            updateBtn.AddCssClass("flat")
+            updateBtn.AddCssClass("singularity-bubble-button")
             const owner2 = self.Clone()
             const appId2 = strings.Copy(appId)
             discard updateBtn.OnClicked(fn() void capture($owner2, updateBtn, $appId2) {
@@ -1989,8 +1999,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             nameLbl.SetEllipsize(sit.EllipsizeMode.End)
             hbox.Append(nameLbl)
             const updateBtn = sit.NewButtonWithLabel(Tr("Update"))
-            updateBtn.AddCssClass("suggested-action")
-            updateBtn.AddCssClass("flat")
+            updateBtn.AddCssClass("singularity-bubble-button")
             const owner2 = self.Clone()
             const appId22 = strings.Copy(appId2)
             discard updateBtn.OnClicked(fn() void capture($owner2, $appId22, updateBtn) {
@@ -2161,6 +2170,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn ShowAppDetail(self, appId String) void {
         self.SetCurrentDetailAppId(strings.Copy(appId))
+        const shown = self.MainStack().GetVisibleChildName()
+        if shown != "detail" { self.SetDetailReturn(shown) }
         self.MainStack().SetVisibleChildName("detail")
         self.BackButton().SetVisible(true)
         self.ClearBox(self.DetailBox())
@@ -2189,9 +2200,21 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const msg = appcore.NewHttpMessage("GET", url)
         const owner = self.Clone()
         const msg2 = msg.Clone()
-        fibers.Start(fn() void capture($owner, $msg2) {
+        const wanted = strings.Copy(appId)
+        fibers.Start(fn() void capture($owner, $msg2, $wanted) {
+            if owner.ShowCollectionDetail(wanted) return
             owner.OnDetailResponse(msg2)
         })
+    }
+
+    /// Shows the page of a system app asked for before the collection was read; false when the app is not one of them.
+    fn ShowCollectionDetail(self, appId String) bool {
+        if !strings.StartsWith(appId, "dev.sinty.") return false
+        const deadline = values.MonotonicMicros() + i64.From(StoreAppSettleMs() * 1000)
+        while !self.SxiApps().Has(appId) && values.MonotonicMicros() < deadline { fibers.Sleep(40) }
+        if !self.SxiApps().Has(appId) return false
+        if self.CurrentDetailAppId() == appId { self.ShowAppDetail(appId) }
+        true
     }
 
     fn OnDetailResponse(self, msg appcore.HttpMessage) void {
@@ -2365,7 +2388,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         if info.IsInstalled() {
             if info.Source() == "sxi" && self.SxiApps().Has(info.AppId()) && SxiClientHasUpdate(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(info.AppId()), jsondoc.NoObject())) {
                 const sxiUpdateBtn = sit.NewButtonWithLabel(Tr("Update"))
-                sxiUpdateBtn.AddCssClass("suggested-action")
+                sxiUpdateBtn.AddCssClass("singularity-bubble-button")
                 const sxiId = info.AppId()
                 const owner = self.Clone()
                 const sxiId2 = strings.Copy(sxiId)
@@ -2375,7 +2398,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 actionBox.Append(sxiUpdateBtn)
             }
             const openBtn = sit.NewButtonWithLabel(Tr("Open"))
-            openBtn.AddCssClass("suggested-action")
+            openBtn.AddCssClass("singularity-bubble-button")
             const owner = self.Clone()
             const info2 = info.Clone()
             discard openBtn.OnClicked(fn() void capture($owner, $info2) {
@@ -2394,11 +2417,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
             if !sxiApp.IsNull() && !SxiClientInstallable(sxiApp) {
                 const systemBtn = StoreAppSystemUpdateButton()
                 systemBtn.RemoveCssClass("flat")
-                systemBtn.AddCssClass("suggested-action")
+                systemBtn.AddCssClass("singularity-bubble-button")
                 actionBox.Append(systemBtn)
             } else {
-                const installBtn = sit.NewButtonWithLabel(Tr("Get"))
-                installBtn.AddCssClass("suggested-action")
+                const installBtn = sit.NewButtonWithLabel(Tr("Install"))
+                installBtn.AddCssClass("singularity-bubble-button")
                 const owner = self.Clone()
                 const info2 = info.Clone()
                 discard installBtn.OnClicked(fn() void capture($owner, installBtn, $info2) {
@@ -3075,12 +3098,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             infoBox.Append(sumLbl)
         }
         card.Append(infoBox)
-        const installBtn = sit.NewButtonWithLabel(Tr("Open") if capturedInstalled else Tr("Get"))
+        const installBtn = sit.NewButtonWithLabel(Tr("Open") if capturedInstalled else Tr("Install"))
         cardButton.Set(.Some(installBtn))
-        installBtn.AddCssClass("store-install-btn")
-        if capturedInstalled {
-            installBtn.AddCssClass("installed")
-        }
+        installBtn.AddCssClass("singularity-bubble-button")
         installBtn.SetValign(sit.Align.Center)
         const sxiApp = values.ValueOr<jsondoc.Object>(self.SxiApps().Get(capturedId), jsondoc.NoObject()) if info.Source() == "sxi" && self.SxiApps().Has(capturedId) else jsondoc.NoObject()
         if !capturedInstalled && !sxiApp.IsNull() && !SxiClientInstallable(sxiApp) {
@@ -3274,11 +3294,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
         removeBtn.SetTooltipText(Tr("Remove"))
         removeBtn.SetVisible(entry.Installed())
         card.Append(removeBtn)
-        const btn = sit.NewButtonWithLabel(Tr("Open") if entry.Installed() else Tr("Get"))
-        btn.AddCssClass("store-install-btn")
-        if entry.Installed() {
-            btn.AddCssClass("installed")
-        }
+        const btn = sit.NewButtonWithLabel(Tr("Open") if entry.Installed() else Tr("Install"))
+        btn.AddCssClass("singularity-bubble-button")
         btn.SetValign(sit.Align.Center)
         const entry3 = entry.Clone()
         const owner2 = self.Clone()
@@ -3295,10 +3312,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner2.WebCatalog().Install(entry3, fn() void capture(btn, $entry2, removeBtn, $owner) {
                 btn.SetSensitive(true)
                 const done = entry2.Installed()
-                btn.SetLabel(Tr("Open") if done else Tr("Get"))
-                if done {
-                    btn.AddCssClass("installed")
-                }
+                btn.SetLabel(Tr("Open") if done else Tr("Install"))
                 removeBtn.SetVisible(done)
                 if done {
                     owner.MainWindow().base().AddLiveToast(sinty.NewLiveToast(i18n.Fill1(Tr("%s installed"), entry2.Name())))
@@ -3306,7 +3320,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             }, &error)
             if !error.IsNone() {
                 btn.SetSensitive(true)
-                btn.SetLabel(Tr("Get"))
+                btn.SetLabel(Tr("Install"))
                 owner2.MainWindow().base().AddLiveToast(sinty.NewLiveToast(cells.OrEmpty(error)))
             }
         })
@@ -3314,8 +3328,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const entry4 = entry.Clone()
         discard removeBtn.OnClicked(fn() void capture($owner3, $entry4, btn, removeBtn) {
             owner3.WebCatalog().Uninstall(entry4)
-            btn.SetLabel(Tr("Get"))
-            btn.RemoveCssClass("installed")
+            btn.SetLabel(Tr("Install"))
             removeBtn.SetVisible(false)
         })
         card.Append(btn)
@@ -3698,10 +3711,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const btn = values.Must(waiting)
             if error == "" {
                 btn.SetLabel(Tr("Open"))
-                btn.AddCssClass("installed")
                 DeskSetTag(btn.AsWidget(), "store-installed", "1")
             } else {
-                btn.SetLabel(Tr("Get"))
+                btn.SetLabel(Tr("Install"))
             }
             btn.SetSensitive(true)
         }
@@ -3843,14 +3855,13 @@ struct StoreApp implements cells.Handle<StoreApp> {
             if !proc.Successful() {
                 self.AppendInstallLog(Tr("Installation failed."))
                 if !btn.IsNone() {
-                    values.Must(btn).SetLabel(Tr("Get"))
+                    values.Must(btn).SetLabel(Tr("Install"))
                     values.Must(btn).SetSensitive(true)
                 }
                 return
             }
             if !btn.IsNone() {
                 values.Must(btn).SetLabel(Tr("Open"))
-                values.Must(btn).AddCssClass("installed")
                 DeskSetTag(values.Must(btn).AsWidget(), "store-installed", "1")
                 values.Must(btn).SetSensitive(true)
             }
@@ -3872,7 +3883,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 sit.TextBufferInsertAt(self.InstallLogText().GetBuffer(), iter, inserted)
                 iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), offset + cells.CharCount(inserted))
                 if !btn.IsNone() {
-                    values.Must(btn).SetLabel(Tr("Get"))
+                    values.Must(btn).SetLabel(Tr("Install"))
                     values.Must(btn).SetSensitive(true)
                 }
             }
@@ -3973,7 +3984,6 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn SetupStyles(self) void {
         addStyle(StoreAppStoreCss(), sit.StyleProviderPriorityApplication())
-        addStyle(StoreAppInstallButtonCss(), sit.StyleProviderPriorityUser() + 1)
     }
 }
 
@@ -4008,6 +4018,7 @@ fn storeAppFields() storeAppData {
         updateAllAction = .None
         currentSearchQuery = ""
         currentDetailAppId = ""
+        detailReturn = ""
         startupView = .None
         startupQuery = .None
         discoverSpinner = .None
@@ -4129,8 +4140,6 @@ fn WakeUpdateChecker() void {
 }
 
 fn StoreAppSettleMs() i32 { 15000 }
-
-fn StoreAppInstallButtonCss() String { "\nbutton.store-install-btn {\n    border-radius: 20px;\n    padding: 5px 18px;\n    background: @accent_color;\n    font-weight: 700;\n    font-size: 13px;\n    min-width: 64px;\n}\n\nbutton.store-install-btn label {\n    color: @accent_fg_color;\n}\n\nbutton.store-install-btn:hover {\n    background: mix(@accent_color, white, 0.85);\n}\n\nbutton.store-install-btn.installed {\n    background: alpha(@text_color, 0.10);\n}\n\nbutton.store-install-btn.installed label {\n    color: @window_fg_color;\n}\n" }
 
 fn StoreAppStoreCss() String { "\n/* Store App */\n.store-hero-card {\n    border-radius: 16px;\n    min-height: 160px;\n    min-width: 220px;\n    padding: 20px 16px 16px 16px;\n    background: linear-gradient(160deg, alpha(@accent_color, 0.25), alpha(@accent_color, 0.08));\n    border: 1px solid alpha(@accent_color, 0.15);\n    transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n.store-hero-card:hover {\n    background: linear-gradient(160deg, alpha(@accent_color, 0.35), alpha(@accent_color, 0.12));\n    border-color: alpha(@accent_color, 0.25);\n}\n\n.store-app-card {\n    border-radius: 12px;\n    background: alpha(@text_color, 0.06);\n    border-bottom: 1px solid alpha(@text_color, 0.05);\n    padding: 14px 16px;\n    margin: 4px 8px;\n    transition: background 0.15s ease;\n}\n\n.store-app-card:hover {\n    background: alpha(@text_color, 0.10);\n}\n\n.store-app-icon {\n    border-radius: 14px;\n}\n\n.store-section-title {\n    font-size: 18px;\n    font-weight: bold;\n    margin: 16px 0 8px 0;\n}\n\n/* Store card typography */\n.store-app-name {\n    font-weight: 700;\n    font-size: 15px;\n}\n\n.store-app-developer {\n    font-size: 11px;\n    opacity: 0.5;\n}\n\n.store-app-summary {\n    font-size: 12px;\n    opacity: 0.65;\n}\n\n.store-official-badge {\n    font-size: 11px;\n    font-weight: 600;\n    color: @accent_color;\n}\n\n/* Store Reviews */\n.store-review-card {\n    background-color: alpha(@text_color, 0.05);\n    border-radius: 12px;\n    padding: 12px;\n    border: 1px solid alpha(@text_color, 0.08);\n}\n" }
 

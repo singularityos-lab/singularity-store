@@ -486,15 +486,15 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
         sum.AddCssClass("store-app-summary")
         textsValue.Append(sum)
         row.Append(textsValue)
-        const btn = sit.NewButtonWithLabel(Tr("Remove") if PluginCatalogInstalled(p) else Tr("Get"))
-        btn.AddCssClass("store-install-btn")
+        const btn = sit.NewButtonWithLabel(Tr("Remove") if PluginCatalogInstalled(p) else Tr("Install"))
+        btn.AddCssClass("singularity-bubble-button")
         btn.SetValign(sit.Align.Center)
         const p3 = p.Clone()
         const owner2 = self.Clone()
         discard btn.OnClicked(fn() void capture($p3, $owner2, btn) {
             if PluginCatalogInstalled(p3) {
                 owner2.Catalog().Remove(p3)
-                btn.SetLabel(Tr("Get"))
+                btn.SetLabel(Tr("Install"))
                 return
             }
             btn.SetSensitive(false)
@@ -507,7 +507,7 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
                 match outcome {
                     Ok(_): btn.SetLabel(Tr("Remove"))
                     Err(problem): {
-                        btn.SetLabel(Tr("Get"))
+                        btn.SetLabel(Tr("Install"))
                         DeskToast(owner.base().AsWidget(), problem.Message)
                     }
                 }
