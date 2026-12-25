@@ -118,11 +118,7 @@ struct WelcomeScene implements cells.Handle<WelcomeScene> {
         snapshot.AppendOutsetShadow(dx, dy, sceneWidth() * scale, sceneHeight() * scale, radius, shadow, 0.0, 12.0 * scale, 0.0, 30.0 * scale)
         snapshot.PushRoundedClip(dx, dy, sceneWidth() * scale, sceneHeight() * scale, radius)
         const accent = self.base().GetColor()
-        snapshot.AppendCairo(dx, dy, sceneWidth() * scale, sceneHeight() * scale, fn(cr sit.Canvas) void capture(accent, dx, dy, scale) {
-            cr.Translate(dx, dy)
-            cr.Scale(scale, scale)
-            drawGlow(cr, accent)
-        })
+        drawGlow(snapshot, accent, dx, dy, scale)
         const phase = cells.Read(self.cell, fn(data welcomeSceneData) f64 { data.phase })
         for index in range(0, slotCount(), 1) {
             const icon = cells.Read(self.cell, fn(data welcomeSceneData) Option<sit.Paintable> capture(index) { iconAt(data.icons, index) }) else { continue }
@@ -145,17 +141,20 @@ fn drawSceneIcon(snapshot sit.Snapshot, icon sit.Paintable, x f64, y f64, size f
     snapshot.Restore()
 }
 
-fn drawGlow(cr sit.Canvas, accent sit.Rgba) void {
-    cr.SetSourceRgb(14.0 / 255.0, 15.0 / 255.0, 18.0 / 255.0)
-    cr.Paint()
-    const x = sceneWidth() / 2.0
-    const y = sceneHeight() / 2.0
-    const glow = sit.NewRadialGradient(x, y, 10.0, x, y, 300.0)
-    glow.AddColorStopRgba(0.0, accent.Red, accent.Green, accent.Blue, 0.55)
-    glow.AddColorStopRgba(0.45, accent.Red, accent.Green, accent.Blue, 0.16)
-    glow.AddColorStopRgba(1.0, accent.Red, accent.Green, accent.Blue, 0.0)
-    cr.SetSource(glow)
-    cr.Paint()
+fn drawGlow(snapshot sit.Snapshot, accent sit.Rgba, dx f64, dy f64, scale f64) void {
+    const width = sceneWidth() * scale
+    const height = sceneHeight() * scale
+    snapshot.AppendColor(sit.Rgba { Red = 14.0 / 255.0 Green = 15.0 / 255.0 Blue = 18.0 / 255.0 Alpha = 1.0 }, dx, dy, width, height)
+    var stops = col.NewVec<sit.GradientStop>()
+    stops.Push(glowStop(0.0, accent, 0.55))
+    stops.Push(glowStop(0.45, accent, 0.16))
+    stops.Push(glowStop(1.0, accent, 0.0))
+    const radius = 300.0 * scale
+    snapshot.AppendRadialGradient(dx, dy, width, height, dx + width / 2.0, dy + height / 2.0, radius, radius, 10.0 / 300.0, 1.0, stops)
+}
+
+fn glowStop(offset f64, accent sit.Rgba, alpha f64) sit.GradientStop {
+    sit.GradientStop { Offset = offset Color = sit.Rgba { Red = accent.Red Green = accent.Green Blue = accent.Blue Alpha = alpha } }
 }
 
 fn NoWelcomeScene() WelcomeScene { WelcomeScene { native = .None cell = cells.NullCell<welcomeSceneData>() } }
