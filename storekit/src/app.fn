@@ -2055,6 +2055,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn UpdateSxi(self, appId String, btn Option<sit.Button>) void {
         if !btn.IsNone() {
+            if DeskTag(values.Must(btn).AsWidget(), "store-installed") != "" {
+                self.LaunchApp(appId)
+                return
+            }
+            DeskSetTag(values.Must(btn).AsWidget(), "store-updating", "1")
             values.Must(btn).SetLabel(Tr("Updating…"))
             values.Must(btn).SetSensitive(false)
             self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
@@ -2389,6 +2394,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             if info.Source() == "sxi" && self.SxiApps().Has(info.AppId()) && SxiClientHasUpdate(values.ValueOr<jsondoc.Object>(self.SxiApps().Get(info.AppId()), jsondoc.NoObject())) {
                 const sxiUpdateBtn = sit.NewButtonWithLabel(Tr("Update"))
                 sxiUpdateBtn.AddCssClass("singularity-bubble-button")
+                DeskSetTag(sxiUpdateBtn.AsWidget(), "store-beside-open", "1")
                 const sxiId = info.AppId()
                 const owner = self.Clone()
                 const sxiId2 = strings.Copy(sxiId)
@@ -3570,18 +3576,18 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const q = platform.CaseFold(cells.Strip(query))
         if q == "" return 0
         var count = 0
-        for app in self.SxiApps().Values().Items() {
-            const haystack = platform.CaseFold(self.ObjStr(app, "name") + " " + self.ObjStr(app, "summary") + " " + self.ObjStr(app, "id"))
-            if !strings.Contains(haystack, q) continue
-            self.SearchResultBox().Append(self.MakeAppCard(self.SxiInfo(app)))
-            count += 1
-        }
-        for info in self.SourceApps().Values().Items() {
-            const haystack = platform.CaseFold(info.Name() + " " + info.Summary() + " " + info.AppId())
-            if !strings.Contains(haystack, q) continue
-            info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
-            self.SearchResultBox().Append(self.MakeAppCard(info))
-            count += 1
+        for rank in range(0, storeSearchRanks(), 1) {
+            for app in self.SxiApps().Values().Items() {
+                if storeSearchRank(self.ObjStr(app, "name"), self.ObjStr(app, "summary") + " " + self.ObjStr(app, "id"), q) != rank continue
+                self.SearchResultBox().Append(self.MakeAppCard(self.SxiInfo(app)))
+                count += 1
+            }
+            for info in self.SourceApps().Values().Items() {
+                if storeSearchRank(info.Name(), info.Summary() + " " + info.AppId(), q) != rank continue
+                info.SetIsInstalled(self.IsAppInstalled(info.AppId()))
+                self.SearchResultBox().Append(self.MakeAppCard(info))
+                count += 1
+            }
         }
         return count
     }
@@ -3711,9 +3717,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
             const btn = values.Must(waiting)
             if error == "" {
                 btn.SetLabel(Tr("Open"))
+                btn.SetVisible(DeskTag(btn.AsWidget(), "store-beside-open") == "")
                 DeskSetTag(btn.AsWidget(), "store-installed", "1")
             } else {
-                btn.SetLabel(Tr("Install"))
+                btn.SetLabel(Tr("Update") if DeskTag(btn.AsWidget(), "store-updating") != "" else Tr("Install"))
             }
             btn.SetSensitive(true)
         }
@@ -4184,4 +4191,15 @@ fn sameWidget(left sit.Widget, right sit.Widget) bool {
     const first = left.Id()
     const second = right.Id()
     first.Slot == second.Slot && first.Generation == second.Generation
+}
+
+fn storeSearchRanks() i32 { 4 }
+
+fn storeSearchRank(name String, details String, folded String) i32 {
+    const title = platform.CaseFold(name)
+    if title == folded return 0
+    if strings.StartsWith(title, folded) return 1
+    if strings.Contains(title, folded) return 2
+    if strings.Contains(platform.CaseFold(details), folded) return 3
+    return storeSearchRanks()
 }

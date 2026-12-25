@@ -4,34 +4,34 @@ import sinty.cells
 import sinty.jsondoc
 import sinty.values
 import sit
-import std.testing
 import std.text
 import texts
 
 fn parsed(source String) jsondoc.Object {
     const parser = jsondoc.NewParser()
-    parser.LoadFromData(source) else fault { panic(fault.Message) }
+    const loaded = parser.LoadFromData(source) else fault { panic(fault.Message) }
+    expect(loaded)
     parser.GetRoot().GetObject()
 }
 
 fn words(line String) texts.List { texts.Split(line, 32) }
 
 test "a search asks for applications only after install" {
-    testing.Assert(SearchQueryFor(words("firefox")).IsNone())
-    testing.Assert(SearchQueryFor(words("open firefox")).IsNone())
-    testing.Assert(SearchQueryFor(words("install f")).IsNone())
-    testing.Assert(cells.IsText(SearchQueryFor(words("Install image editor")), "image editor"))
+    expect(SearchQueryFor(words("firefox")).IsNone())
+    expect(SearchQueryFor(words("open firefox")).IsNone())
+    expect(SearchQueryFor(words("install f")).IsNone())
+    expect(cells.IsText(SearchQueryFor(words("Install image editor")), "image editor"))
 }
 
 test "a search reply gives five applications, each once" {
     const reply = "{\"hits\":[{\"app_id\":\"a.A\"},{\"app_id\":\"a.A\"},{\"app_id\":\"\"},{\"name\":\"x\"},{\"app_id\":\"b.B\"}," +
         "{\"app_id\":\"c.C\"},{\"app_id\":\"d.D\"},{\"app_id\":\"e.E\"},{\"app_id\":\"f.F\"}]}"
     const ids = SearchReplyIds(reply) else fault { panic(fault.Message) }
-    testing.Equal(ids.Size(), 5)
-    testing.Assert(ids.At(0) == "a.A")
-    testing.Assert(ids.At(4) == "e.E")
+    expect(ids.Size() == 5)
+    expect(ids.At(0) == "a.A")
+    expect(ids.At(4) == "e.E")
     const none = SearchReplyIds("[]") else fault { panic(fault.Message) }
-    testing.Equal(none.Size(), 0)
+    expect(none.Size() == 0)
     match SearchReplyIds("{") {
         Ok(_): panic("a broken reply was read")
         Err(_): {}
@@ -39,74 +39,74 @@ test "a search reply gives five applications, each once" {
 }
 
 test "a result is described by summary and developer" {
-    testing.Assert(SearchDescription("Browse", "Someone") == "Browse, Someone")
-    testing.Assert(SearchDescription("", "Someone") == "Someone")
-    testing.Assert(SearchDescription("Browse", "") == "Browse")
+    expect(SearchDescription("Browse", "Someone") == "Browse, Someone")
+    expect(SearchDescription("", "Someone") == "Someone")
+    expect(SearchDescription("Browse", "") == "Browse")
 }
 
 test "the badge counts updates and hides at zero" {
     const shown = BadgeUpdate(3)
-    testing.Assert(shown.At(0).Text() == "application://dev.sinty.store.desktop")
-    testing.Assert(text.Contains(shown.Print(), "'count-visible': <true>"))
-    testing.Assert(text.Contains(shown.Print(), "'count': <int64 3>"))
-    testing.Assert(text.Contains(BadgeUpdate(0).Print(), "'count-visible': <false>"))
+    expect(shown.At(0).Text() == "application://dev.sinty.store.desktop")
+    expect(text.Contains(shown.Print(), "'count-visible': <true>"))
+    expect(text.Contains(shown.Print(), "'count': <int64 3>"))
+    expect(text.Contains(BadgeUpdate(0).Print(), "'count-visible': <false>"))
 }
 
 test "a catalog signature is refused when anything differs" {
     const key = values.DecodeBase64("11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=")
     const signature = values.DecodeBase64("5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==")
     const nothing = values.NewOctets(0)
-    testing.Assert(DeskVerify(key, nothing, signature))
-    testing.Assert(!DeskVerify(key, values.OctetsOfText("x"), signature))
+    expect(DeskVerify(key, nothing, signature))
+    expect(!DeskVerify(key, values.OctetsOfText("x"), signature))
     const changed = signature.Copy()
     changed.Set(0, 0)
-    testing.Assert(!DeskVerify(key, nothing, changed))
-    testing.Assert(!DeskVerify(key, nothing, signature.Slice(0, 63)))
-    testing.Assert(!DeskVerify(key.Slice(0, 31), nothing, signature))
+    expect(!DeskVerify(key, nothing, changed))
+    expect(!DeskVerify(key, nothing, signature.Slice(0, 63)))
+    expect(!DeskVerify(key.Slice(0, 31), nothing, signature))
 }
 
 test "a build of the system is six characters with an A" {
-    testing.Assert(SxiClientValidBuild("26A123"))
-    testing.Assert(!SxiClientValidBuild("26B123"))
-    testing.Assert(!SxiClientValidBuild("26A12"))
-    testing.Assert(!SxiClientValidBuild("x6A123"))
+    expect(SxiClientValidBuild("26A123"))
+    expect(!SxiClientValidBuild("26B123"))
+    expect(!SxiClientValidBuild("26A12"))
+    expect(!SxiClientValidBuild("x6A123"))
 }
 
 test "a native application has an update when a newer release fits" {
     const base = "{\"installed\":{\"slot\":\"s1\",\"sequence\":4},\"releases\":[{\"slot\":\"s1\",\"arch\":\"amd64\",\"sequence\":4}"
-    testing.Assert(!SxiClientHasUpdate(parsed(base + "]}")))
-    testing.Assert(SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"amd64\",\"sequence\":5}]}")))
-    testing.Assert(!SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"arm64\",\"sequence\":5}]}")))
-    testing.Assert(!SxiClientHasUpdate(parsed("{\"releases\":[]}")))
+    expect(!SxiClientHasUpdate(parsed(base + "]}")))
+    expect(SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"amd64\",\"sequence\":5}]}")))
+    expect(!SxiClientHasUpdate(parsed(base + ",{\"slot\":\"s2\",\"arch\":\"arm64\",\"sequence\":5}]}")))
+    expect(!SxiClientHasUpdate(parsed("{\"releases\":[]}")))
 }
 
 test "the bundled catalog of web apps is read" {
     const catalog = parsed(bundledWebApps())
-    testing.Assert(catalog.GetArrayMember("apps").GetLength() > 10)
+    expect(catalog.GetArrayMember("apps").GetLength() > 10)
 }
 
 test "the output of an install is read line by line" {
     const pending = values.OctetsOfText("  one \rtwo\nthr")
-    testing.Assert(cells.IsText(takeLine(pending), "one"))
-    testing.Assert(cells.IsText(takeLine(pending), "two"))
-    testing.Assert(takeLine(pending).IsNone())
+    expect(cells.IsText(takeLine(pending), "one"))
+    expect(cells.IsText(takeLine(pending), "two"))
+    expect(takeLine(pending).IsNone())
     pending.AddAll(values.OctetsOfText("ee\n"))
-    testing.Assert(cells.IsText(takeLine(pending), "three"))
-    testing.Equal(pending.Size(), 0)
+    expect(cells.IsText(takeLine(pending), "three"))
+    expect(pending.Size() == 0)
 }
 
 test "the progress of an install is read from its events" {
     var problem Option<String> = .None
     var status Option<String> = .None
-    testing.Equal(PackageToolProgressPercent("plain", &problem, &status), -1)
-    testing.Equal(PackageToolProgressPercent("{broken", &problem, &status), -1)
-    testing.Equal(PackageToolProgressPercent("{\"phase\":\"download\",\"ref\":\"app\",\"objects_total\":8,\"objects_done\":2}", &problem, &status), 25)
-    testing.Assert(cells.IsText(status, "Downloading app 2/8"))
-    testing.Equal(PackageToolProgressPercent("{\"phase\":\"done\",\"error\":\"no space\"}", &problem, &status), 100)
-    testing.Assert(cells.IsText(problem, "no space"))
-    testing.Assert(status.IsNone())
-    testing.Equal(StoreAppInstallPercent("Installing 1/1 42%"), 42)
-    testing.Equal(StoreAppInstallPercent("done"), -1)
+    expect(PackageToolProgressPercent("plain", &problem, &status) == -1)
+    expect(PackageToolProgressPercent("{broken", &problem, &status) == -1)
+    expect(PackageToolProgressPercent("{\"phase\":\"download\",\"ref\":\"app\",\"objects_total\":8,\"objects_done\":2}", &problem, &status) == 25)
+    expect(cells.IsText(status, "Downloading app 2/8"))
+    expect(PackageToolProgressPercent("{\"phase\":\"done\",\"error\":\"no space\"}", &problem, &status) == 100)
+    expect(cells.IsText(problem, "no space"))
+    expect(status.IsNone())
+    expect(StoreAppInstallPercent("Installing 1/1 42%") == 42)
+    expect(StoreAppInstallPercent("done") == -1)
 }
 
 fn little(out values.Octets, number i32, count i32) void {
@@ -138,8 +138,19 @@ fn smallIcon() values.Octets {
 
 test "the icon file of a site becomes a picture" {
     const picture = sit.NewTextureFromBytes(smallIcon().ToBytes()) else { panic("the icon is not read") }
-    testing.Equal(picture.GetWidth(), 2)
-    testing.Equal(picture.GetHeight(), 2)
+    expect(picture.GetWidth() == 2)
+    expect(picture.GetHeight() == 2)
     const cut = smallIcon().Slice(0, 60)
-    testing.Assert(sit.NewTextureFromBytes(cut.ToBytes()).IsErr())
+    match sit.NewTextureFromBytes(cut.ToBytes()) {
+        Ok(_): panic("a cut icon was read")
+        Err(_): {}
+    }
+}
+
+test "a search puts the application with that name first" {
+    expect(storeSearchRank("Write", "Create and edit documents", "write") == 0)
+    expect(storeSearchRank("Writer Plus", "", "write") == 1)
+    expect(storeSearchRank("Drive Writer", "Write disk images", "write") == 2)
+    expect(storeSearchRank("Lettere", "Read and write email", "write") == 3)
+    expect(storeSearchRank("Clock", "World clock", "write") == storeSearchRanks())
 }
