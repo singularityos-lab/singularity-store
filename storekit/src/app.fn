@@ -761,7 +761,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
     fn SetupSidebar(self) void {
         const sidebar = self.MainWindow().Sidebar()
         const box = sidebar.Content
-        self.SetCollectionBtn(self.MakeSidebarButton(Tr("Singularity"), "view-grid-symbolic"))
+        self.SetCollectionBtn(self.MakeSidebarButton(Tr("Sinty"), "view-grid-symbolic"))
         self.CollectionBtn().SetVisible(false)
         const owner = self.Clone()
         discard self.CollectionBtn().OnClicked(fn() void capture($owner) {
@@ -3567,8 +3567,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const mark = sit.NewImageFromIconName("emblem-ok-symbolic")
         mark.SetPixelSize(12)
         badge.Append(mark)
-        badge.Append(sit.NewLabel(Tr("Singularity Collection")))
-        badge.SetTooltipText(Tr("Signed by Singularity, verified on install"))
+        badge.Append(sit.NewLabel(Tr("Sinty Collection")))
+        badge.SetTooltipText(Tr("Signed by Sinty, verified on install"))
         return badge.AsWidget()
     }
 

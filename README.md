@@ -1,10 +1,10 @@
-# Singularity Store
+# Sinty Store
 
 > [!IMPORTANT]
 > Report bugs and request features in the
-> [Singularity Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
+> [Sinty Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
 
-App store for the Singularity Desktop.
+App store for the Sinty Desktop.
 
 ## Requirements
 

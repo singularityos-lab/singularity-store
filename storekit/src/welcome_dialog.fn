@@ -499,7 +499,7 @@ fn NewWelcomeDialog(app sit.Application, parent sit.Window, withCollection bool)
     made.AddPage(made.FlathubScene(), Tr("Apps from Flathub"), Tr("Browsers, music, chat and games. The Store keeps them updated."))
     if withCollection {
         made.SetCollectionScene(NewWelcomeScene("emblem-singularity"))
-        made.AddPage(made.CollectionScene(), Tr("Singularity Apps"), Tr("Native apps built for this desktop."))
+        made.AddPage(made.CollectionScene(), Tr("Sinty Apps"), Tr("Native apps built for this desktop."))
     }
     made.SetIsland(stepsOf(made.Pages()))
     made.Island().Root.SetMarginBottom(4)
