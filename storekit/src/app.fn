@@ -3549,7 +3549,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const icon = self.ObjStr(app, "icon")
         info.SetIconUrl(.Some(strings.Copy(icon)) if icon != "" else .None)
         info.SetOfficial(app.HasMember("official") && app.GetBooleanMember("official"))
-        info.SetDeveloper("Singularity" if info.Official() else self.ObjStr(app, "source"))
+        info.SetDeveloper("Sinty" if info.Official() else self.ObjStr(app, "source"))
         if app.HasMember("releases") {
             const releases = app.GetArrayMember("releases")
             if releases.GetLength() > 0 {
