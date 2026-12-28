@@ -390,6 +390,7 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
     }
 
     fn BuildChips(self) void {
+        sit.ReleaseChildren(self.Chips())
         while true {
             const c = self.Chips().GetFirstChild() else { break }
             self.Chips().Remove(c)
@@ -443,6 +444,7 @@ struct PluginsPage implements cells.Handle<PluginsPage> {
     }
 
     fn Fill(self) void {
+        sit.ReleaseChildren(self.List())
         while true {
             const c = self.List().GetFirstChild() else { break }
             self.List().Remove(c)
