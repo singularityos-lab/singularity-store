@@ -174,6 +174,10 @@ struct PluginCatalog implements cells.Handle<PluginCatalog> {
                     p.SetSha256(.Some(a.GetStringMember("sha256")))
                 }
             }
+            if o.GetStringMemberWithDefault("toolkit", "") != PluginCatalogToolkit() {
+                i = values.AddU32(i, 1)
+                continue
+            }
             if strings.Contains(p.HostDir(), "/") || strings.Contains(p.IdValue(), "/") || strings.StartsWith(p.HostDir(), ".") || strings.StartsWith(p.IdValue(), ".") {
                 i = values.AddU32(i, 1)
                 continue
@@ -249,6 +253,9 @@ fn NewPluginCatalog() PluginCatalog {
 fn PluginCatalogIndex() String { "https://raw.githubusercontent.com/singularityos-lab/singularity-plugins/main/index.json" }
 
 fn PluginCatalogPublicKey() String { "es4syb41iCgyKI8jqUFLIXKPvq0Ur0zUybHhE2bQvhQ=" }
+
+/// The toolkit a plugin is written for. Older plugins do not name one and cannot run in the current apps.
+fn PluginCatalogToolkit() String { "sit" }
 
 fn PluginCatalogArch() String {
     const machine = DeskMachine()
