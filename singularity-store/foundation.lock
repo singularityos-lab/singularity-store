@@ -33,7 +33,7 @@ package sit.gio 1.0.6 sha256:495e726fa1a3efed759eaf4a64f8f03a24bb92956e9b09d153e
 package sit.glib 0.1.18 sha256:e29d3cd0dbca3ffbefb05885ba12e85ca0a880a9d28b9ea2beff51fd36a422a2 registry foundation
 package sit.gobject 0.1.10 sha256:c3f414005c9208f8a83c2671124ca4637b25c8c68d4a5a5d1f971ed3d592407a registry foundation
 package sit.layout 0.1.0 sha256:755b738ed473fac85beeff69093ee53ebec8cef7182572b6d2e0eee2c7ef0970 registry foundation
-package storekit 0.1.0 sha256:6828dff1386888740391a3b5cc66cff1ee51bfa131b75b9a84902a53cf5bbc52 path ../storekit
+package storekit 0.1.0 sha256:31505f4d8266802c37825ced9663879170009be3607a173ba4c70491b6f4e077 path ../storekit
 package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
 edge dbus gvariant
 edge dirwatch linux
