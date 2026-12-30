@@ -82,7 +82,7 @@ struct storeAppData {
     sourcesKey String
     sourcesBusy bool
     sxiInstalled cells.Map<String, jsondoc.Object>
-    sxiButtons cells.Map<String, sit.Button>
+    installs InstallTracker
     collectionBtn Option<sit.Button>
     collectionSpinner Option<sit.Spinner>
     collectionScroll Option<sit.ScrolledWindow>
@@ -371,9 +371,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn SetSxiInstalled(self, value cells.Map<String, jsondoc.Object>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxiInstalled = value.Clone() }) }
 
-    fn SxiButtons(self) cells.Map<String, sit.Button> { cells.Read(self.cell, fn(data storeAppData) cells.Map<String, sit.Button> { data.sxiButtons.Clone() }) }
-
-    fn SetSxiButtons(self, value cells.Map<String, sit.Button>) void { self.cell.Edit(fn(&data storeAppData) void capture(value) { data.sxiButtons = value.Clone() }) }
+    fn Installs(self) InstallTracker { cells.Read(self.cell, fn(data storeAppData) InstallTracker { data.installs.Clone() }) }
 
     fn CollectionBtn(self) sit.Button { cells.Read(self.cell, fn(data storeAppData) sit.Button { values.Must(data.collectionBtn) }) }
 
@@ -2060,9 +2058,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 return
             }
             DeskSetTag(values.Must(btn).AsWidget(), "store-updating", "1")
-            values.Must(btn).SetLabel(Tr("Updating…"))
-            values.Must(btn).SetSensitive(false)
-            self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
+            self.Installs().Join(appId, values.Must(btn))
+            self.Installs().Say(appId, Tr("Updating…"))
             self.Sxi().Follow(appId, values.Must(btn).AsWidget())
         }
         const owner = self.Clone()
@@ -2363,7 +2360,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             meta.Append(devLbl)
         }
         if info.Summary() != "" {
-            const sumLbl = sit.NewLabel(self.StripHtml(info.Summary()))
+            const sumLbl = sit.NewLabel(PlainLine(info.Summary()))
             sumLbl.SetXalign(0)
             sumLbl.SetWrap(true)
             sumLbl.SetMaxWidthChars(60)
@@ -2402,6 +2399,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                     owner.UpdateSxi(sxiId2, .Some(sxiUpdateBtn))
                 })
                 actionBox.Append(sxiUpdateBtn)
+                self.Installs().Join(sxiId, sxiUpdateBtn)
             }
             const openBtn = sit.NewButtonWithLabel(Tr("Open"))
             openBtn.AddCssClass("singularity-bubble-button")
@@ -2434,6 +2432,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                     owner.OnDetailInstallClicked(installBtn, info2.AppId())
                 })
                 actionBox.Append(installBtn)
+                self.Installs().Join(info.AppId(), installBtn)
             }
         }
         if info.IsInstalled() && heldBuild != "" {
@@ -2472,7 +2471,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.LoadScreenshotsAsync(info.AppId(), info.ScreenshotUrls(), carousel)
         }
         if !info.Description().IsNone() && !cells.IsText(info.Description(), "") {
-            const descLbl = sit.NewLabel(self.StripHtml(cells.OrEmpty(info.Description())))
+            const descLbl = sit.NewLabel(PlainParagraphs(cells.OrEmpty(info.Description())))
             descLbl.SetXalign(0)
             descLbl.SetWrap(true)
             descLbl.SetSelectable(self.MainWindow().base().FormFactor() != sinty.FormFactorKind.Tv)
@@ -2791,9 +2790,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 arr.ForeachElement(fn(a jsondoc.Array, i u32, node jsondoc.Node) void capture($owner3, targetBox) {
                     const obj2 = node.GetObject()
                     if obj2.IsNull() return
-                    const reviewer = obj2.GetStringMember("user_display") if obj2.HasMember("user_display") else "Anonymous"
+                    const signed = cells.Strip(obj2.GetStringMember("user_display")) if obj2.HasMember("user_display") else ""
+                    const reviewer = signed if signed != "" else Tr("Anonymous")
                     const summary = obj2.GetStringMember("summary") if obj2.HasMember("summary") else ""
                     const description = obj2.GetStringMember("description") if obj2.HasMember("description") else ""
+                    if cells.Strip(summary) == "" && cells.Strip(description) == "" return
                     const rating i64 = obj2.GetIntMember("rating") if obj2.HasMember("rating") else 0
                     const reviewBox = sit.NewBox(sit.Orientation.Vertical, 6)
                     reviewBox.AddCssClass("store-review-card")
@@ -2816,13 +2817,13 @@ struct StoreApp implements cells.Handle<StoreApp> {
                     headerRow.Append(starsLbl)
                     reviewBox.Append(headerRow)
                     if summary != "" {
-                        const sum = sit.NewLabel(summary)
+                        const sum = sit.NewLabel(PlainLine(summary))
                         sum.SetXalign(0)
                         sum.AddCssClass("bold")
                         reviewBox.Append(sum)
                     }
                     if description != "" {
-                        const desc = sit.NewLabel(owner3.StripHtml(description))
+                        const desc = sit.NewLabel(PlainParagraphs(description))
                         desc.SetXalign(0)
                         desc.SetWrap(true)
                         desc.AddCssClass("dim-label")
@@ -3013,7 +3014,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         nameLbl.SetMarginTop(8)
         vb.Append(nameLbl)
         if info.Summary() != "" {
-            const sumLbl = sit.NewLabel(self.StripHtml(info.Summary()))
+            const sumLbl = sit.NewLabel(PlainLine(info.Summary()))
             sumLbl.AddCssClass("store-app-summary")
             sumLbl.SetXalign(0.5)
             sumLbl.SetHalign(sit.Align.Center)
@@ -3093,7 +3094,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             infoBox.Append(devLbl)
         }
         if info.Summary() != "" {
-            const clean = self.StripHtml(info.Summary())
+            const clean = PlainLine(info.Summary())
             const sumLbl = sit.NewLabel(clean)
             sumLbl.AddCssClass("store-app-summary")
             sumLbl.SetXalign(0)
@@ -3135,6 +3136,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             }
         })
         card.Append(installBtn)
+        if !capturedInstalled { self.Installs().Join(capturedId, installBtn) }
         if !info.IconUrl().IsNone() {
             self.LoadIconAsync(icon, cells.OrEmpty(info.IconUrl()))
         }
@@ -3673,9 +3675,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn InstallSxi(self, appId String, btn Option<sit.Button>) void {
         if !btn.IsNone() {
-            values.Must(btn).SetLabel(Tr("Installing…"))
-            values.Must(btn).SetSensitive(false)
-            self.SxiButtons().Set(strings.Copy(appId), values.Must(btn))
+            self.Installs().Join(appId, values.Must(btn))
+            self.Installs().Say(appId, Tr("Installing…"))
             self.Sxi().Follow(appId, values.Must(btn).AsWidget())
         }
         const owner = self.Clone()
@@ -3700,30 +3701,18 @@ struct StoreApp implements cells.Handle<StoreApp> {
     }
 
     fn OnSxiProgress(self, appId String, stage String, done i64, total i64) void {
-        const btn = self.SxiButtons().Get(appId) else { return }
+        if !self.Installs().Active(appId) return
         if stage == "download" && total > 0 {
-            btn.SetLabel(i18n.Fill1(Tr("Installing… %d%%"), format.I32(values.IntOfI64(done * 100 / total))))
+            self.Installs().Say(appId, i18n.Fill1(Tr("Installing… %d%%"), format.I32(values.IntOfI64(done * 100 / total))))
         } else {
             if stage == "verify" {
-                btn.SetLabel(Tr("Verifying…"))
+                self.Installs().Say(appId, Tr("Verifying…"))
             }
         }
     }
 
     fn OnSxiFinished(self, appId String, error String) void {
-        const waiting = self.SxiButtons().Get(appId)
-        discard self.SxiButtons().Unset(appId)
-        if waiting.IsSome() {
-            const btn = values.Must(waiting)
-            if error == "" {
-                btn.SetLabel(Tr("Open"))
-                btn.SetVisible(DeskTag(btn.AsWidget(), "store-beside-open") == "")
-                DeskSetTag(btn.AsWidget(), "store-installed", "1")
-            } else {
-                btn.SetLabel(Tr("Update") if DeskTag(btn.AsWidget(), "store-updating") != "" else Tr("Install"))
-            }
-            btn.SetSensitive(true)
-        }
+        self.Installs().Finish(appId, error == "")
         if error != "" {
             values.Warn("Install error: " + error)
             if self.CurrentDetailAppId() == appId && self.MainStack().GetVisibleChildName() == "detail" {
@@ -3747,10 +3736,9 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.InstallSxi(appId, btn)
             return
         }
-        if !btn.IsNone() {
-            values.Must(btn).SetLabel(Tr("Installing…"))
-            values.Must(btn).SetSensitive(false)
-        }
+        if self.Installs().Active(appId) return
+        if !btn.IsNone() { self.Installs().Join(appId, values.Must(btn)) }
+        self.Installs().Say(appId, Tr("Installing…"))
         const stale = self.InstallLogText().GetBuffer().GetMark("install-progress")
         if !stale.IsNone() {
             self.InstallLogText().GetBuffer().DeleteMark(values.Must(stale))
@@ -3840,12 +3828,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
                     if !failure2.IsNone() {
                         self.AppendInstallLog(cells.OrEmpty(failure2))
                     } else {
-                        if percent >= 0 && !btn.IsNone() {
-                            values.Must(btn).SetLabel(i18n.Fill1(Tr("Installing… %d%%"), format.I32(percent)))
+                        if percent >= 0 {
+                            self.Installs().Say(appId, i18n.Fill1(Tr("Installing… %d%%"), format.I32(percent)))
                         } else {
-                            if percent < 0 {
-                                self.AppendInstallLog(line)
-                            }
+                            self.AppendInstallLog(line)
                         }
                     }
                 }
@@ -3861,17 +3847,10 @@ struct StoreApp implements cells.Handle<StoreApp> {
             work.Finish()
             if !proc.Successful() {
                 self.AppendInstallLog(Tr("Installation failed."))
-                if !btn.IsNone() {
-                    values.Must(btn).SetLabel(Tr("Install"))
-                    values.Must(btn).SetSensitive(true)
-                }
+                self.Installs().Finish(appId, false)
                 return
             }
-            if !btn.IsNone() {
-                values.Must(btn).SetLabel(Tr("Open"))
-                DeskSetTag(values.Must(btn).AsWidget(), "store-installed", "1")
-                values.Must(btn).SetSensitive(true)
-            }
+            self.Installs().Finish(appId, true)
             const owner = self.Clone()
             discard sit.AddTimeout(0, 2000, fn() bool capture($owner) {
                 owner.InstallLogExpander().SetVisible(false)
@@ -3889,10 +3868,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
                 const inserted = "ERROR: " + e.Message + "\n"
                 sit.TextBufferInsertAt(self.InstallLogText().GetBuffer(), iter, inserted)
                 iter = sit.TextBufferIterAtOffset(self.InstallLogText().GetBuffer(), offset + cells.CharCount(inserted))
-                if !btn.IsNone() {
-                    values.Must(btn).SetLabel(Tr("Install"))
-                    values.Must(btn).SetSensitive(true)
-                }
+                self.Installs().Finish(appId, false)
             }
             None: {}
         }
@@ -3970,14 +3946,6 @@ struct StoreApp implements cells.Handle<StoreApp> {
         const node = obj.GetMember(key)
         if node.IsNull() || node.GetNodeType() != jsondoc.NodeType.Value return ""
         return cells.Or(node.GetString(), "")
-    }
-
-    fn StripHtml(self, html String) String {
-        const tags = platform.NewRegex("<[^>]+>", 0) else { return strings.Copy(html) }
-        const spaces = platform.NewRegex("\\s+", 0) else { return strings.Copy(html) }
-        const plain = tags.Replace(html, 0, " ") else { return strings.Copy(html) }
-        const packed = spaces.Replace(cells.Strip(plain), 0, " ") else { return strings.Copy(html) }
-        cells.Strip(packed)
     }
 
     fn ClearBox(self, box sit.Box) void {
@@ -4065,7 +4033,7 @@ fn storeAppFields() storeAppData {
         sourcesKey = ""
         sourcesBusy = false
         sxiInstalled = cells.TextMap<jsondoc.Object>(fn(value jsondoc.Object) jsondoc.Object { value.Clone() })
-        sxiButtons = cells.TextMap<sit.Button>(fn(value sit.Button) sit.Button { value })
+        installs = NewInstallTracker()
         collectionBtn = .None
         collectionSpinner = .None
         collectionScroll = .None
@@ -4148,7 +4116,7 @@ fn WakeUpdateChecker() void {
 
 fn StoreAppSettleMs() i32 { 15000 }
 
-fn StoreAppStoreCss() String { "\n/* Store App */\n.store-hero-card {\n    border-radius: 16px;\n    min-height: 160px;\n    min-width: 220px;\n    padding: 20px 16px 16px 16px;\n    background: linear-gradient(160deg, alpha(@accent_color, 0.25), alpha(@accent_color, 0.08));\n    border: 1px solid alpha(@accent_color, 0.15);\n    transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n.store-hero-card:hover {\n    background: linear-gradient(160deg, alpha(@accent_color, 0.35), alpha(@accent_color, 0.12));\n    border-color: alpha(@accent_color, 0.25);\n}\n\n.store-app-card {\n    border-radius: 12px;\n    background: alpha(@text_color, 0.06);\n    border-bottom: 1px solid alpha(@text_color, 0.05);\n    padding: 14px 16px;\n    margin: 4px 8px;\n    transition: background 0.15s ease;\n}\n\n.store-app-card:hover {\n    background: alpha(@text_color, 0.10);\n}\n\n.store-app-icon {\n    border-radius: 14px;\n}\n\n.store-section-title {\n    font-size: 18px;\n    font-weight: bold;\n    margin: 16px 0 8px 0;\n}\n\n/* Store card typography */\n.store-app-name {\n    font-weight: 700;\n    font-size: 15px;\n}\n\n.store-app-developer {\n    font-size: 11px;\n    opacity: 0.5;\n}\n\n.store-app-summary {\n    font-size: 12px;\n    opacity: 0.65;\n}\n\n.store-official-badge {\n    font-size: 11px;\n    font-weight: 600;\n    color: @accent_color;\n}\n\n/* Store Reviews */\n.store-review-card {\n    background-color: alpha(@text_color, 0.05);\n    border-radius: 12px;\n    padding: 12px;\n    border: 1px solid alpha(@text_color, 0.08);\n}\n" }
+fn StoreAppStoreCss() String { "\n/* Store App */\n.singularity button.store-installing:disabled,\n.singularity button.store-installing:disabled label {\n    opacity: 1;\n    color: @text_color;\n    font-feature-settings: \"tnum\";\n}\n\n.store-hero-card {\n    border-radius: 16px;\n    min-height: 160px;\n    min-width: 220px;\n    padding: 20px 16px 16px 16px;\n    background: linear-gradient(160deg, alpha(@accent_color, 0.25), alpha(@accent_color, 0.08));\n    border: 1px solid alpha(@accent_color, 0.15);\n    transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n.store-hero-card:hover {\n    background: linear-gradient(160deg, alpha(@accent_color, 0.35), alpha(@accent_color, 0.12));\n    border-color: alpha(@accent_color, 0.25);\n}\n\n.store-app-card {\n    border-radius: 12px;\n    background: alpha(@text_color, 0.06);\n    border-bottom: 1px solid alpha(@text_color, 0.05);\n    padding: 14px 16px;\n    margin: 4px 8px;\n    transition: background 0.15s ease;\n}\n\n.store-app-card:hover {\n    background: alpha(@text_color, 0.10);\n}\n\n.store-app-icon {\n    border-radius: 14px;\n}\n\n.store-section-title {\n    font-size: 18px;\n    font-weight: bold;\n    margin: 16px 0 8px 0;\n}\n\n/* Store card typography */\n.store-app-name {\n    font-weight: 700;\n    font-size: 15px;\n}\n\n.store-app-developer {\n    font-size: 11px;\n    opacity: 0.5;\n}\n\n.store-app-summary {\n    font-size: 12px;\n    opacity: 0.65;\n}\n\n.store-official-badge {\n    font-size: 11px;\n    font-weight: 600;\n    color: @accent_color;\n}\n\n/* Store Reviews */\n.store-review-card {\n    background-color: alpha(@text_color, 0.05);\n    border-radius: 12px;\n    padding: 12px;\n    border: 1px solid alpha(@text_color, 0.08);\n}\n" }
 
 fn StoreAppInstalledInfo(appId String) Option<String> {
     return DeskInstalledEntry(appId)

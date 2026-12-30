@@ -154,3 +154,33 @@ test "a search puts the application with that name first" {
     expect(storeSearchRank("Lettere", "Read and write email", "write") == 3)
     expect(storeSearchRank("Clock", "World clock", "write") == storeSearchRanks())
 }
+
+test "a description keeps its paragraphs and shows its characters" {
+    expect(PlainEntities("Notes &amp; tasks &#39;now&#x27; & later &foo; &") == "Notes & tasks 'now' & later &foo; &")
+    expect(PlainEntities("&amp;lt;") == "&lt;")
+    expect(PlainLine("<p>Record &amp;\n  replay</p>") == "Record & replay")
+    expect(PlainParagraphs("<p>One\n   two.</p> <p>Three:</p><ul><li>a</li>\n<li>b</li></ul><p>End</p>") == "One two.\n\nThree:\n\n• a\n• b\n\nEnd")
+    expect(PlainParagraphs("Plain\n\ntext") == "Plain\n\ntext")
+}
+
+test "every button of an application follows its install" {
+    discard sit.Init()
+    const installs = NewInstallTracker()
+    const card = sit.NewButtonWithLabel("Install")
+    const other = sit.NewButtonWithLabel("Install")
+    installs.Join("a.A", card)
+    installs.Join("b.B", other)
+    installs.Say("a.A", "Installing… 40%")
+    expect(installs.Active("a.A"))
+    expect(card.GetLabel() == "Installing… 40%")
+    expect(!card.GetSensitive())
+    const page = sit.NewButtonWithLabel("Install")
+    installs.Join("a.A", page)
+    expect(page.GetLabel() == "Installing… 40%")
+    installs.Finish("a.A", true)
+    expect(!installs.Active("a.A"))
+    expect(page.GetSensitive() && card.GetSensitive())
+    expect(DeskTag(card.AsWidget(), "store-installed") == "1")
+    expect(other.GetLabel() == "Install")
+    sit.CloseLoop()
+}

@@ -1,0 +1,104 @@
+package storekit
+
+import sinty
+import sinty.cells
+import sit
+import std.text
+
+struct installState {
+    labels cells.Map<String, String>
+    buttons cells.Map<String, cells.List<sit.Button>>
+}
+
+/// InstallTracker keeps what is being installed and shows it on every button of that application.
+struct InstallTracker implements cells.Handle<InstallTracker> {
+    cell cells.Cell<installState>
+
+    fn Clone(self) InstallTracker { InstallTracker { cell = self.cell.Clone() } }
+
+    fn Same(self, other InstallTracker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn labels(self) cells.Map<String, String> {
+        cells.Read(self.cell, fn(state installState) cells.Map<String, String> { state.labels.Clone() })
+    }
+
+    fn table(self) cells.Map<String, cells.List<sit.Button>> {
+        cells.Read(self.cell, fn(state installState) cells.Map<String, cells.List<sit.Button>> { state.buttons.Clone() })
+    }
+
+    /// The buttons of an application that still exist.
+    fn Buttons(self, appId String) cells.List<sit.Button> {
+        const kept = buttonList()
+        const known = self.table().Get(appId) else { return kept }
+        for button in known.Items() {
+            if button.IsAlive() { kept.Add(button) }
+        }
+        kept
+    }
+
+    /// Tells whether an application is being installed.
+    fn Active(self, appId String) bool { self.labels().Has(appId) }
+
+    /// Join makes a button follow the installs of an application, the one under way included.
+    fn Join(self, appId String, button sit.Button) void {
+        const joined = self.Buttons(appId)
+        if !joined.Contains(button) { joined.Add(button) }
+        const name = text.Copy(appId)
+        self.table().Set($name, $joined)
+        const label = self.labels().Get(appId) else { return }
+        showInstall(button, label)
+    }
+
+    /// Say writes how far an install is on the buttons of the application.
+    fn Say(self, appId String, label String) void {
+        const name = text.Copy(appId)
+        const said = text.Copy(label)
+        self.labels().Set($name, $said)
+        for button in self.Buttons(appId).Items() {
+            showInstall(button, label)
+        }
+    }
+
+    /// Finish ends an install and leaves the buttons ready for what can be done next.
+    fn Finish(self, appId String, installed bool) void {
+        discard self.labels().Unset(appId)
+        for button in self.Buttons(appId).Items() {
+            const place = button.AsWidget()
+            button.RemoveCssClass("store-installing")
+            if installed {
+                button.SetLabel(Tr("Open"))
+                button.SetVisible(DeskTag(place, "store-beside-open") == "")
+                DeskSetTag(place, "store-installed", "1")
+            } else {
+                button.SetLabel(Tr("Update") if DeskTag(place, "store-updating") != "" else Tr("Install"))
+            }
+            button.SetSensitive(true)
+        }
+    }
+}
+
+fn showInstall(button sit.Button, label String) void {
+    button.SetLabel(label)
+    button.SetSensitive(false)
+    button.AddCssClass("store-installing")
+}
+
+fn buttonList() cells.List<sit.Button> {
+    cells.NewList<sit.Button>(fn(value sit.Button) sit.Button { value }, fn(left sit.Button, right sit.Button) bool { sinty.WidgetKey(left) == sinty.WidgetKey(right) })
+}
+
+fn copyLabel(value String) String { text.Copy(value) }
+
+fn copyButtons(value cells.List<sit.Button>) cells.List<sit.Button> { value.Clone() }
+
+/// NewInstallTracker returns a tracker with nothing under way.
+fn NewInstallTracker() InstallTracker {
+    InstallTracker {
+        cell = cells.NewCell<installState>(installState {
+            labels = cells.TextMap<String>(copyLabel)
+            buttons = cells.TextMap<cells.List<sit.Button>>(copyButtons)
+        })
+    }
+}

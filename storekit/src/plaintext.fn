@@ -1,0 +1,72 @@
+package storekit
+
+import sinty.cells
+import sinty.platform
+import std.text
+import texts
+
+fn entityText(name String) Option<String> {
+    if name == "amp" return .Some("&")
+    if name == "lt" return .Some("<")
+    if name == "gt" return .Some(">")
+    if name == "quot" return .Some("\"")
+    if name == "apos" return .Some("'")
+    if name == "nbsp" return .Some(" ")
+    if !text.StartsWith(name, "#") return .None
+    const digits = texts.Slice(name, 1, u64.From(len(name)))
+    const hex = text.StartsWith(digits, "x") || text.StartsWith(digits, "X")
+    const code = texts.ParseUnsigned(
+        if hex { texts.Slice(digits, 1, u64.From(len(digits))) } else { text.Copy(digits) },
+        if hex { 16 } else { 10 },
+        32) else { return .None }
+    if code == 0 || code > 1114111 || code >= 55296 && code <= 57343 return .None
+    .Some(texts.FromCode(code))
+}
+
+/// PlainEntities writes the characters that the entities of a marked up text stand for.
+fn PlainEntities(value String) String {
+    const out = cells.NewWriter()
+    var rest = text.Copy(value)
+    while true {
+        const start = texts.Cut(rest, "&")
+        out.Append(start.Before)
+        if !start.Found break
+        const name = texts.Cut(start.After, ";")
+        var known Option<String> = .None
+        if name.Found { known = entityText(name.Before) }
+        match known {
+            Some(plain): {
+                out.Append(plain)
+                rest = text.Copy(name.After)
+            }
+            None: {
+                out.Append("&")
+                rest = text.Copy(start.After)
+            }
+        }
+    }
+    out.Text()
+}
+
+fn replaced(value String, pattern String, fresh String) String {
+    const rule = platform.NewRegex(pattern, 0) else { return text.Copy(value) }
+    const made = rule.Replace(value, 0, fresh) else { return text.Copy(value) }
+    made
+}
+
+/// PlainLine turns marked up text into one line.
+fn PlainLine(html String) String {
+    const plain = replaced(html, "<[^>]+>", " ")
+    cells.Strip(replaced(PlainEntities(plain), "\\s+", " "))
+}
+
+/// PlainParagraphs turns marked up text into plain text that keeps its paragraphs and lists.
+fn PlainParagraphs(html String) String {
+    if !text.Contains(html, "<") return cells.Strip(PlainEntities(html))
+    const flat = replaced(html, "\\s+", " ")
+    const items = replaced(flat, "<li[^>]*>\\s*", "\n• ")
+    const breaks = replaced(items, "<br[^>]*>", "\n")
+    const blocks = replaced(breaks, "</?(p|ul|ol|h[1-6])( [^>]*)?>", "\n\n")
+    const plain = PlainEntities(replaced(blocks, "<[^>]+>", ""))
+    cells.Strip(replaced(replaced(plain, " *\n *", "\n"), "\n\n+", "\n\n"))
+}
