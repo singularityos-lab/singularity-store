@@ -1,0 +1,425 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-store\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, c-format
+msgid "%.1f (%lld ratings)"
+msgstr "%.1f (%lld valoraciones)"
+
+#, c-format
+msgid "%s installed"
+msgstr "%s instalada"
+
+#, c-format
+msgid "%s is installed"
+msgstr "%s está instalada"
+
+msgid "Access to Downloads"
+msgstr "Acceso a Descargas"
+
+msgid "Access to Home Files"
+msgstr "Acceso a los archivos personales"
+
+msgid "All Apps"
+msgstr "Todas las aplicaciones"
+
+msgid "All Apps Up to Date"
+msgstr "Todas las aplicaciones están actualizadas"
+
+msgid "All Hardware Devices"
+msgstr "Todos los dispositivos de hardware"
+
+msgid "Allow New Permissions?"
+msgstr "¿Permitir los nuevos permisos?"
+
+msgid "Allow and Update"
+msgstr "Permitir y actualizar"
+
+msgid "Anonymous"
+msgstr "Anónimo"
+
+msgid "App Update Check"
+msgstr "Búsqueda de actualizaciones de aplicaciones"
+
+msgid "Apps"
+msgstr "Aplicaciones"
+
+msgid "Apps from Flathub"
+msgstr "Aplicaciones de Flathub"
+
+msgid "Audio System Access"
+msgstr "Acceso al audio del sistema"
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Browse Featured"
+msgstr "Ver las destacadas"
+
+msgid "Browser is not installed"
+msgstr "El navegador no está instalado"
+
+msgid "Browsers, music, chat and games. The Store keeps them updated."
+msgstr "Navegadores, música, chat y juegos. Store los mantiene actualizados."
+
+msgid "Categories"
+msgstr "Categorías"
+
+msgid "Check Again"
+msgstr "Comprobar de nuevo"
+
+msgid "Check the internet connection and try again."
+msgstr "Comprueba la conexión a Internet y vuelve a intentarlo."
+
+msgid "Checking for updates…"
+msgstr "Buscando actualizaciones…"
+
+msgid "Clear Search"
+msgstr "Borrar búsqueda"
+
+msgid "Close Window"
+msgstr "Cerrar ventana"
+
+msgid "Connect to the Internet"
+msgstr "Conéctate a Internet"
+
+msgid "Could Not Connect to Flathub"
+msgstr "No se pudo conectar con Flathub"
+
+msgid "Could Not Load App Details"
+msgstr "No se pudieron cargar los detalles de la aplicación"
+
+#, c-format
+msgid "Couldn't download the plugin catalog (%u)"
+msgstr "No se pudo descargar el catálogo de complementos (%u)"
+
+msgid "Couldn't unpack the plugin"
+msgstr "No se pudo desempaquetar el complemento"
+
+msgid "Development"
+msgstr "Desarrollo"
+
+msgid "Discover the Collection"
+msgstr "Descubre la colección"
+
+msgid "Display Access"
+msgstr "Acceso a la pantalla"
+
+msgid "Don't show this again"
+msgstr "No volver a mostrar"
+
+msgid "Downloading"
+msgstr "Descargando"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Editor's Picks"
+msgstr "Selección editorial"
+
+msgid "Education"
+msgstr "Educación"
+
+msgid "Essentials"
+msgstr "Esenciales"
+
+msgid "Featured"
+msgstr "Destacados"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Find"
+msgstr "Buscar"
+
+msgid "For Your Computer"
+msgstr "Para tu equipo"
+
+msgid "For Your Phone"
+msgstr "Para tu teléfono"
+
+msgid "For Your TV"
+msgstr "Para tu televisor"
+
+msgid "For Your Tablet"
+msgstr "Para tu tableta"
+
+#, c-format
+msgid "From %s"
+msgstr "De %s"
+
+msgid "Full Network Access"
+msgstr "Acceso completo a la red"
+
+msgid "Games"
+msgstr "Juegos"
+
+msgid "Graphics"
+msgstr "Gráficos"
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Installation failed."
+msgstr "No se pudo instalar."
+
+msgid "Installed"
+msgstr "Instalado"
+
+msgid "Installed Apps"
+msgstr "Aplicaciones instaladas"
+
+msgid "Installing"
+msgstr "Instalando"
+
+#, c-format
+msgid "Installing %s…"
+msgstr "Instalando %s…"
+
+msgid "Installing…"
+msgstr "Instalando…"
+
+#, c-format
+msgid "Installing… %d%%"
+msgstr "Instalando… %d%%"
+
+msgid "Inter-process Communication"
+msgstr "Comunicación entre procesos"
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Loading plugins"
+msgstr "Cargando complementos"
+
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgid "More Apps"
+msgstr "Más aplicaciones"
+
+msgid "More Web Apps"
+msgstr "Más aplicaciones web"
+
+msgid "Most downloaded on Flathub"
+msgstr "Las más descargadas de Flathub"
+
+msgid "Native apps built for this desktop."
+msgstr "Aplicaciones nativas creadas para este escritorio."
+
+msgid "Network Settings"
+msgstr "Configuración de red"
+
+msgid "New & Noteworthy"
+msgstr "Novedades destacadas"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "No Apps Found"
+msgstr "No se encontraron aplicaciones"
+
+msgid "No Apps Yet"
+msgstr "Aún no hay aplicaciones"
+
+msgid "No Plugins for Your Apps"
+msgstr "No hay complementos para tus aplicaciones"
+
+msgid "No details from Flathub."
+msgstr "Flathub no da detalles."
+
+#, c-format
+msgid "Nothing on Flathub matches “%s”."
+msgstr "Nada en Flathub coincide con “%s”."
+
+msgid "Office"
+msgstr "Oficina"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Permissions"
+msgstr "Permisos"
+
+msgid "Plugins"
+msgstr "Complementos"
+
+msgid "Popular"
+msgstr "Populares"
+
+msgid "Popular Apps"
+msgstr "Aplicaciones populares"
+
+msgid "QUERY"
+msgstr "BÚSQUEDA"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Recently Updated"
+msgstr "Actualizadas recientemente"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Removed"
+msgstr "Quitada"
+
+msgid "Removing…"
+msgstr "Quitando…"
+
+#, c-format
+msgid "Requires Sinty OS %s or later"
+msgstr "Necesita Sinty OS %s o posterior"
+
+msgid "Resolving"
+msgstr "Preparando"
+
+msgid "Reviews"
+msgstr "Reseñas"
+
+msgid "Science"
+msgstr "Ciencia"
+
+msgid "Search Apps…"
+msgstr "Buscar aplicaciones…"
+
+msgid "Search Flathub"
+msgstr "Buscar en Flathub"
+
+msgid "Search the catalog"
+msgstr "Buscar en el catálogo"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Show Installation Logs"
+msgstr "Mostrar registro de instalación"
+
+msgid "Show available updates"
+msgstr "Mostrar las actualizaciones disponibles"
+
+msgid "Show installed apps"
+msgstr "Mostrar las aplicaciones instaladas"
+
+msgid "Show plugins for your apps"
+msgstr "Mostrar complementos para tus aplicaciones"
+
+msgid "Signed by Sinty, verified on install"
+msgstr "Firmada por Sinty, verificada al instalar"
+
+msgid "Sinty"
+msgstr "Sinty"
+
+msgid "Sinty Apps"
+msgstr "Aplicaciones Sinty"
+
+msgid "Sinty Collection"
+msgstr "Colección Sinty"
+
+msgid "Start Browsing"
+msgstr "Empezar a explorar"
+
+#, c-format
+msgid "Starting installation for %s..."
+msgstr "Empezando la instalación de %s..."
+
+msgid "Store"
+msgstr "Store"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "The Store requires an internet connection. This page continues once connected."
+msgstr "Store necesita conexión a Internet. Esta página continúa cuando te conectes."
+
+msgid "The bundle has no plugin description"
+msgstr "El paquete no contiene la descripción del complemento"
+
+msgid "The downloaded plugin does not match the catalog"
+msgstr "El complemento descargado no coincide con el catálogo"
+
+msgid "The plugin catalog signature is not valid"
+msgstr "La firma del catálogo de complementos no es válida"
+
+msgid "These updates request new permissions:"
+msgstr "Estas actualizaciones piden nuevos permisos:"
+
+msgid "These updates require a newer Sinty OS."
+msgstr "Estas actualizaciones necesitan una versión más reciente de Sinty OS."
+
+#, c-format
+msgid "This %s update requests new permissions: %s"
+msgstr "Esta actualización de %s pide nuevos permisos: %s"
+
+msgid "This plugin does not support this computer"
+msgstr "Este complemento no es compatible con este equipo"
+
+msgid "Toggle Sidebar"
+msgstr "Mostrar u ocultar la barra lateral"
+
+msgid "Top Free Apps"
+msgstr "Aplicaciones gratuitas más descargadas"
+
+msgid "Try Again"
+msgstr "Reintentar"
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Update All"
+msgstr "Actualizar todo"
+
+msgid "Update All Apps"
+msgstr "Actualizar todas las aplicaciones"
+
+msgid "Update Sinty OS"
+msgstr "Actualizar Sinty OS"
+
+msgid "Update count on the Store icon"
+msgstr "Número de actualizaciones en el icono de Store"
+
+msgid "Update the Others"
+msgstr "Actualizar las demás"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+msgid "Updating…"
+msgstr "Actualizando…"
+
+msgid "Verifying…"
+msgstr "Verificando…"
+
+msgid "Version "
+msgstr "Versión "
+
+#, c-format
+msgid "Version %s requires Sinty OS %s or later"
+msgstr "La versión %s necesita Sinty OS %s o posterior"
+
+msgid "Video & Audio"
+msgstr "Vídeo y audio"
+
+msgid "View"
+msgstr "Ver"
+
+msgid "Waiting for a System Update"
+msgstr "Esperando una actualización del sistema"
+
+msgid "Web"
+msgstr "Web"
+
+msgid "Web Apps"
+msgstr "Aplicaciones web"
+
+msgid "Web app"
+msgstr "Aplicación web"
+
+msgid "Your collections have no apps yet."
+msgstr "Tus colecciones aún no tienen aplicaciones."

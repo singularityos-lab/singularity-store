@@ -684,7 +684,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
 
     fn SetupToolbar(self) void {
         const owner = self.Clone()
-        discard self.MainWindow().base().AddBubbleIcon("sidebar-show-symbolic", "Toggle Sidebar", fn() void capture($owner) {
+        discard self.MainWindow().base().AddBubbleIcon("sidebar-show-symbolic", Tr("Toggle Sidebar"), fn() void capture($owner) {
             owner.MainWindow().base().SetSidebarVisible(!owner.MainWindow().base().SidebarVisible())
         })
         const owner2 = self.Clone()
@@ -770,7 +770,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner.BackButton().SetVisible(false)
         })
         box.Append(self.CollectionBtn())
-        const featuredBtn = self.MakeSidebarButton("Featured", "starred-symbolic")
+        const featuredBtn = self.MakeSidebarButton(Tr("Featured"), "starred-symbolic")
         const owner2 = self.Clone()
         discard featuredBtn.OnClicked(fn() void capture($owner2, featuredBtn) {
             owner2.SetSidebarActive(featuredBtn)
@@ -780,7 +780,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner2.BackButton().SetVisible(false)
         })
         box.Append(featuredBtn)
-        const popularBtn = self.MakeSidebarButton("Popular", "view-list-symbolic")
+        const popularBtn = self.MakeSidebarButton(Tr("Popular"), "view-list-symbolic")
         const owner3 = self.Clone()
         discard popularBtn.OnClicked(fn() void capture($owner3, popularBtn) {
             owner3.SetSidebarActive(popularBtn)
@@ -790,7 +790,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner3.BackButton().SetVisible(false)
         })
         box.Append(popularBtn)
-        const recentBtn = self.MakeSidebarButton("Recently Updated", "software-update-available-symbolic")
+        const recentBtn = self.MakeSidebarButton(Tr("Recently Updated"), "software-update-available-symbolic")
         const owner4 = self.Clone()
         discard recentBtn.OnClicked(fn() void capture($owner4, recentBtn) {
             owner4.SetSidebarActive(recentBtn)
@@ -812,8 +812,8 @@ struct StoreApp implements cells.Handle<StoreApp> {
         box.Append(webBtn)
         self.AddNavAction("show-web", webBtn)
         box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
-        box.Append(sinty.NewSidebarSectionLabel("Categories"))
-        const catLabels = cells.TextsOf(["Education", "Games", "Graphics", "Internet", "Office", "Science", "System", "Video & Audio", "Development"])
+        box.Append(sinty.NewSidebarSectionLabel(Tr("Categories")))
+        const catLabels = cells.TextsOf([Tr("Education"), Tr("Games"), Tr("Graphics"), Tr("Internet"), Tr("Office"), Tr("Science"), Tr("System"), Tr("Video & Audio"), Tr("Development")])
         const catIds = cells.TextsOf(["Education", "Game", "Graphics", "Network", "Office", "Science", "System", "Video", "Development"])
         const catIcons = cells.TextsOf(["accessories-dictionary-symbolic", "applications-games-symbolic", "applications-graphics-symbolic", "network-workgroup-symbolic", "x-office-document-symbolic", "applications-science-symbolic", "applications-system-symbolic", "video-x-generic-symbolic", "applications-engineering-symbolic"])
         for i in range(0, catLabels.Size(), 1) {
@@ -832,7 +832,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.CategoryButtons().Set(strings.Copy(catId), catBtn)
         }
         box.Append(sit.NewSeparator(sit.Orientation.Horizontal))
-        const installedBtn = self.MakeSidebarButton("Installed", "computer-symbolic")
+        const installedBtn = self.MakeSidebarButton(Tr("Installed"), "computer-symbolic")
         const owner6 = self.Clone()
         discard installedBtn.OnClicked(fn() void capture($owner6, installedBtn) {
             owner6.SetSidebarActive(installedBtn)
@@ -842,7 +842,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             owner6.BackButton().SetVisible(false)
         })
         box.Append(installedBtn)
-        const updatesBtn = self.MakeSidebarButton("Updates", "software-update-available-symbolic")
+        const updatesBtn = self.MakeSidebarButton(Tr("Updates"), "software-update-available-symbolic")
         const owner7 = self.Clone()
         discard updatesBtn.OnClicked(fn() void capture($owner7, updatesBtn) {
             owner7.SetSidebarActive(updatesBtn)
@@ -1033,7 +1033,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.PopulateDiscoverTv(hits)
             return
         }
-        self.DiscoverBox().Append(self.MakeSectionLabel("Editor's Picks"))
+        self.DiscoverBox().Append(self.MakeSectionLabel(Tr("Editor's Picks")))
         const heroScroll = sit.NewScrolledWindow()
         const policy = heroScroll.GetPolicy()
         heroScroll.SetPolicy(policy.HscrollbarPolicy, sit.PolicyType.Never)
@@ -1053,7 +1053,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.AppendWebHighlights(self.DiscoverBox(), Tr("Web Apps"), kind)
         }
         self.AppendSourceSections(self.DiscoverBox())
-        const newLbl = self.MakeSectionLabel("New & Noteworthy")
+        const newLbl = self.MakeSectionLabel(Tr("New & Noteworthy"))
         newLbl.SetMarginTop(20)
         self.DiscoverBox().Append(newLbl)
         const newEnd = numeric.MinInt(heroCount + 8, values.IntOfU32(hits.GetLength()))
@@ -1061,7 +1061,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
             self.DiscoverBox().Append(self.MakeAppCard(self.ParseApp(hits.GetObjectElement(values.UintOfI32(i)))))
         }
         if values.IntOfU32(hits.GetLength()) > newEnd {
-            const topLbl = self.MakeSectionLabel("Top Free Apps")
+            const topLbl = self.MakeSectionLabel(Tr("Top Free Apps"))
             topLbl.SetMarginTop(20)
             self.DiscoverBox().Append(topLbl)
             const topEnd = numeric.MinInt(newEnd + 7, values.IntOfU32(hits.GetLength()))
@@ -2152,7 +2152,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         self.DetailBox().SetMarginEnd(32)
         self.DetailBox().SetMarginTop(32)
         self.DetailBox().SetMarginBottom(32)
-        self.SetInstallLogExpander(sit.NewExpander("Show Installation Logs"))
+        self.SetInstallLogExpander(sit.NewExpander(Tr("Show Installation Logs")))
         self.InstallLogExpander().SetVisible(false)
         self.InstallLogExpander().SetMarginTop(16)
         self.SetInstallLogText(sit.NewTextView())
@@ -2538,11 +2538,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
                         const val = node.GetString()
                         if cells.IsText(val, "network") {
                             icon = .Some("network-transmit-receive-symbolic")
-                            label = .Some("Full Network Access")
+                            label = .Some(Tr("Full Network Access"))
                         } else {
                             if cells.IsText(val, "ipc") {
                                 icon = .Some("system-run-symbolic")
-                                label = .Some("Inter-process Communication")
+                                label = .Some(Tr("Inter-process Communication"))
                             }
                         }
                         if !icon.IsNone() {
@@ -2567,11 +2567,11 @@ struct StoreApp implements cells.Handle<StoreApp> {
                         const val = node.GetString()
                         if cells.IsText(val, "wayland") || cells.IsText(val, "x11") {
                             icon = .Some("video-display-symbolic")
-                            label = .Some("Display Access")
+                            label = .Some(Tr("Display Access"))
                         } else {
                             if cells.IsText(val, "pulseaudio") {
                                 icon = .Some("audio-volume-high-symbolic")
-                                label = .Some("Audio System Access")
+                                label = .Some(Tr("Audio System Access"))
                             }
                         }
                         if !icon.IsNone() {
@@ -3743,7 +3743,7 @@ struct StoreApp implements cells.Handle<StoreApp> {
         if !stale.IsNone() {
             self.InstallLogText().GetBuffer().DeleteMark(values.Must(stale))
         }
-        self.InstallLogText().GetBuffer().SetText("Starting installation for " + appId + "...\n", -1)
+        self.InstallLogText().GetBuffer().SetText(i18n.Fill1(Tr("Starting installation for %s..."), appId) + "\n", -1)
         self.InstallLogExpander().SetVisible(true)
         self.InstallLogExpander().SetExpanded(true)
         const owner = self.Clone()

@@ -3,11 +3,15 @@ Version=1.0
 Type=Application
 Name=Store
 Comment=Install and update apps
+Comment[es]=Instala y actualiza aplicaciones
+Comment[it]=Installa e aggiorna le app
 Exec=singularity-store %u
 Icon=dev.sinty.store
 Terminal=false
 Categories=System;PackageManager;
 Keywords=install;apps;flathub;flatpak;update;
+Keywords[es]=instalar;aplicaciones;flathub;flatpak;actualizar;
+Keywords[it]=installa;app;flathub;flatpak;aggiorna;
 StartupNotify=true
 StartupWMClass=dev.sinty.store
 MimeType=x-scheme-handler/appstream;
@@ -15,8 +19,12 @@ Actions=updates;installed;
 
 [Desktop Action updates]
 Name=Updates
+Name[es]=Actualizaciones
+Name[it]=Aggiornamenti
 Exec=singularity-store --updates
 
 [Desktop Action installed]
 Name=Installed Apps
+Name[es]=Aplicaciones instaladas
+Name[it]=App installate
 Exec=singularity-store --installed
