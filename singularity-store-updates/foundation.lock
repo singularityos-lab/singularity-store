@@ -28,12 +28,12 @@ package sinty.style 0.1.2 sha256:077093773d82de489ea2cb465d8277e1937a04993d8b450
 package sinty.values 0.1.1 sha256:0b5e76e03566e29170d8fcbeb8270e27d514fb2681c50979b7f7914a1391f2dc registry foundation
 package sinty.xml 0.1.1 sha256:918764a25099854ecc715cb2e8ebd9a906cc44e2e35df338ada0b5f90a256761 registry foundation
 package sinty.xmldoc 0.1.0 sha256:b63594816cd12846595d3dc8c5e187ae26b6f8c20e7d3d4f8d3fd5e97032fd55 registry foundation
-package sit 1.0.17 sha256:0ca9d74bdac60d71ffaba8d51385b7e82125569d228d890a8348a29f2c61cf01 registry foundation
-package sit.gio 1.0.7 sha256:d4acdd9926097e051fe17b131d032b790c25adc2a90030e05b4dbfc57e856661 registry foundation
+package sit 1.0.18 sha256:e6162901bb25244100411c1b1dc88f6c826015d276427e66459f052bfbb20024 registry foundation
+package sit.gio 1.0.8 sha256:78d75b6b29224b9c4b396d6ad154866c92d7da88305f2081712b5ff8d3dfdcda registry foundation
 package sit.glib 0.1.18 sha256:e29d3cd0dbca3ffbefb05885ba12e85ca0a880a9d28b9ea2beff51fd36a422a2 registry foundation
 package sit.gobject 0.1.10 sha256:c3f414005c9208f8a83c2671124ca4637b25c8c68d4a5a5d1f971ed3d592407a registry foundation
 package sit.layout 0.1.0 sha256:755b738ed473fac85beeff69093ee53ebec8cef7182572b6d2e0eee2c7ef0970 registry foundation
-package storekit 0.1.0 sha256:04472de1649b5af53fc0b216bce402fc3a9ea9a2ed48bfb137a585cad0ad89c7 path ../storekit
+package storekit 0.1.0 sha256:3938e206d6b52034b54a672f28170676eed53dc01a3a606e14fce32b96124d7e path ../storekit
 package texts 0.1.15 sha256:961d67d441c18041d282dbe616d643eba360eaa2ec1671c8c41671858d9e9abe registry foundation
 edge dbus gvariant
 edge dirwatch linux
